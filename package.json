@@ -5,12 +5,15 @@
   "scripts": {
     "build": "react-router build",
     "dev": "react-router dev",
+    "rules:test": "npx --yes firebase-tools emulators:exec --config firebase.emulators.phase3.json --project demo-team-budget-security \"npm --prefix tools/firestore-rules-tests test\"",
     "start": "react-router-serve ./build/server/index.js",
+    "test:money": "tsx --test app/lib/money.test.ts",
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {
     "@react-router/node": "^7.18.5",
     "@react-router/serve": "^7.18.5",
+    "firebase": "^13.4.0",
     "isbot": "^5.1.36",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -23,6 +26,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.2.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.0.3"
   }

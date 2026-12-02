@@ -1,3 +1,15 @@
-import { type RouteConfig, index } from "@react-router/dev/routes";
+import { type RouteConfig, index, route } from "@react-router/dev/routes";
 
-export default [index("routes/home.tsx")] satisfies RouteConfig;
+const routes: RouteConfig = [
+	index("routes/home.tsx"),
+	route("login", "routes/login.tsx"),
+	route("register", "routes/register.tsx"),
+	route("forgot-password", "routes/forgot-password.tsx"),
+	route("dashboard", "routes/dashboard.tsx"),
+];
+
+if (import.meta.env.DEV) {
+	routes.push(route("dev/firestore-test", "routes/dev.firestore-test.tsx"));
+}
+
+export default routes satisfies RouteConfig;

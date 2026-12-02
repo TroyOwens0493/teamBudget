@@ -1,0 +1,260 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function userMemberPath(groupId, uid) {
+      return /databases/$(database)/documents/budgetGroups/$(groupId)/members/$(uid);
+    }
+
+    function userGroupIndexPath(uid, groupId) {
+      return /databases/$(database)/documents/users/$(uid)/groupMemberships/$(groupId);
+    }
+
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/budgetGroups/$(groupId);
+    }
+
+    function isMemberRole(role) {
+      return role in ["owner", "editor", "viewer"];
+    }
+
+    function isTimestamp(value) {
+      return value is timestamp;
+    }
+
+    function isString(value) {
+      return value is string;
+    }
+
+    function isNonEmptyString(value, maxLength) {
+      return isString(value) && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function isOptionalString(value, maxLength) {
+      return value == null || (isString(value) && value.size() <= maxLength);
+    }
+
+    function isEmail(value) {
+      return isString(value) && value.size() <= 254 && value.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isCurrencyCode(value) {
+      return isString(value) && value.matches('^[A-Z]{3}$');
+    }
+
+    function isMoneyCents(value) {
+      return value is int && value >= 0 && value <= 100000000000;
+    }
+
+    function isMonthId(value) {
+      return isString(value) && value.matches('^\\d{4}-(0[1-9]|1[0-2])$');
+    }
+
+    function requesterMemberDoc(groupId) {
+      return get(userMemberPath(groupId, request.auth.uid));
+    }
+
+    function isGroupMember(groupId) {
+      return isSignedIn() && exists(userMemberPath(groupId, request.auth.uid));
+    }
+
+    function requesterRole(groupId) {
+      return isGroupMember(groupId) ? requesterMemberDoc(groupId).data.role : null;
+    }
+
+    function isGroupOwner(groupId) {
+      return requesterRole(groupId) == "owner";
+    }
+
+    function canReadBudgetData(groupId) {
+      return requesterRole(groupId) in ["owner", "editor", "viewer"];
+    }
+
+    function canEditBudgetData(groupId) {
+      return requesterRole(groupId) in ["owner", "editor"];
+    }
+
+    function isUserProfileCreate(uid) {
+      return request.resource.data.keys().hasOnly(["displayName", "email", "createdAt", "updatedAt"]) &&
+        isNonEmptyString(request.resource.data.displayName, 80) &&
+        (request.resource.data.email == null || isEmail(request.resource.data.email)) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isSelf(uid);
+    }
+
+    function isUserProfileUpdate(uid) {
+      return request.resource.data.keys().hasOnly(["displayName", "email", "createdAt", "updatedAt"]) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        isNonEmptyString(request.resource.data.displayName, 80) &&
+        (request.resource.data.email == null || isEmail(request.resource.data.email)) &&
+        isSelf(uid);
+    }
+
+    function isBudgetGroupCreate(groupId) {
+      return request.resource.data.keys().hasOnly(["name", "ownerUid", "createdAt", "updatedAt"]) &&
+        isNonEmptyString(request.resource.data.name, 80) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        getAfter(userMemberPath(groupId, request.auth.uid)).data.uid == request.auth.uid &&
+        getAfter(userMemberPath(groupId, request.auth.uid)).data.role == "owner" &&
+        getAfter(userGroupIndexPath(request.auth.uid, groupId)).data.groupId == groupId &&
+        getAfter(userGroupIndexPath(request.auth.uid, groupId)).data.role == "owner";
+    }
+
+    function isBudgetGroupUpdate() {
+      return request.resource.data.keys().hasOnly(["name", "ownerUid", "createdAt", "updatedAt"]) &&
+        isNonEmptyString(request.resource.data.name, 80) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+    }
+
+    function isOwnerMemberBootstrap(groupId, uid) {
+      return uid == request.auth.uid &&
+        request.resource.data.keys().hasOnly(["uid", "role", "joinedAt", "addedByUid"]) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.role == "owner" &&
+        request.resource.data.addedByUid == request.auth.uid &&
+        request.resource.data.joinedAt == request.time &&
+        !exists(groupPath(groupId)) &&
+        getAfter(groupPath(groupId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isOwnerMembershipIndexCreate(uid, groupId) {
+      return isSelf(uid) &&
+        request.resource.data.keys().hasOnly(["groupId", "role", "groupName", "createdAt", "updatedAt"]) &&
+        request.resource.data.groupId == groupId &&
+        request.resource.data.role == "owner" &&
+        isNonEmptyString(request.resource.data.groupName, 80) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        !exists(groupPath(groupId)) &&
+        getAfter(groupPath(groupId)).data.name == request.resource.data.groupName &&
+        getAfter(groupPath(groupId)).data.ownerUid == uid &&
+        getAfter(userMemberPath(groupId, uid)).data.uid == uid &&
+        getAfter(userMemberPath(groupId, uid)).data.role == "owner";
+    }
+
+    function isMonthlyBudgetCreate(groupId, budgetId) {
+      return request.resource.data.keys().hasOnly([
+          "monthId",
+          "totalIncomeCents",
+          "currencyCode",
+          "notes",
+          "createdByUid",
+          "createdAt",
+          "updatedAt"
+        ]) &&
+        request.resource.data.monthId == budgetId &&
+        isMonthId(request.resource.data.monthId) &&
+        isMoneyCents(request.resource.data.totalIncomeCents) &&
+        isCurrencyCode(request.resource.data.currencyCode) &&
+        isOptionalString(request.resource.data.notes, 200) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        canEditBudgetData(groupId);
+    }
+
+    function isMonthlyBudgetUpdate(groupId, budgetId) {
+      return request.resource.data.keys().hasOnly([
+          "monthId",
+          "totalIncomeCents",
+          "currencyCode",
+          "notes",
+          "createdByUid",
+          "createdAt",
+          "updatedAt"
+        ]) &&
+        request.resource.data.monthId == budgetId &&
+        request.resource.data.monthId == resource.data.monthId &&
+        request.resource.data.createdByUid == resource.data.createdByUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isMoneyCents(request.resource.data.totalIncomeCents) &&
+        isCurrencyCode(request.resource.data.currencyCode) &&
+        isOptionalString(request.resource.data.notes, 200) &&
+        request.resource.data.updatedAt == request.time &&
+        canEditBudgetData(groupId);
+    }
+
+    function isCategoryCreate(groupId) {
+      return request.resource.data.keys().hasOnly(["name", "plannedAmountCents", "sortOrder", "createdAt", "updatedAt"]) &&
+        isNonEmptyString(request.resource.data.name, 80) &&
+        isMoneyCents(request.resource.data.plannedAmountCents) &&
+        request.resource.data.sortOrder is int &&
+        request.resource.data.sortOrder >= 0 &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        canEditBudgetData(groupId);
+    }
+
+    function isCategoryUpdate(groupId) {
+      return request.resource.data.keys().hasOnly(["name", "plannedAmountCents", "sortOrder", "createdAt", "updatedAt"]) &&
+        isNonEmptyString(request.resource.data.name, 80) &&
+        isMoneyCents(request.resource.data.plannedAmountCents) &&
+        request.resource.data.sortOrder is int &&
+        request.resource.data.sortOrder >= 0 &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        canEditBudgetData(groupId);
+    }
+
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+      allow create: if isUserProfileCreate(uid);
+      allow update: if isUserProfileUpdate(uid);
+      allow list, delete: if false;
+
+      match /groupMemberships/{groupId} {
+        allow get, list: if isSelf(uid);
+        allow create: if isSignedIn() && isOwnerMembershipIndexCreate(uid, groupId);
+        allow update, delete: if false;
+      }
+    }
+
+    match /budgetGroups/{groupId} {
+      allow get, list: if isGroupMember(groupId);
+      allow create: if isSignedIn() && isBudgetGroupCreate(groupId);
+      allow update: if isGroupOwner(groupId) && isBudgetGroupUpdate();
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow get, list: if isGroupMember(groupId);
+        allow create: if isSignedIn() && isOwnerMemberBootstrap(groupId, uid);
+        allow update, delete: if false;
+      }
+
+      match /budgets/{budgetId} {
+        allow get, list: if canReadBudgetData(groupId);
+        allow create: if isMonthlyBudgetCreate(groupId, budgetId);
+        allow update: if isMonthlyBudgetUpdate(groupId, budgetId);
+        allow delete: if false;
+
+        match /categories/{categoryId} {
+          allow get, list: if canReadBudgetData(groupId);
+          allow create: if isCategoryCreate(groupId);
+          allow update: if isCategoryUpdate(groupId);
+          allow delete: if canEditBudgetData(groupId);
+        }
+      }
+    }
+
+    match /invitations/{invitationId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
