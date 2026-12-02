@@ -22,7 +22,7 @@ describe("clearCachedUserData", () => {
   it("deletes runtime caches but keeps the app files and other sites' caches", async () => {
     const fake = fakeCaches([
       "team-budget-precache-abc",
-      "team-budget-runtime",
+      "team-budget-runtime-abc",
       "some-other-cache",
     ]);
     vi.stubGlobal("caches", fake.api);

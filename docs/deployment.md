@@ -19,7 +19,8 @@ flowchart LR
 - **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push
   to `main`.
 - **Deploy** (`.github/workflows/deploy.yml`) runs after CI passes on `main`, or
-  by hand from **Actions → Deploy → Run workflow**.
+  by hand from **Actions → Deploy → Run workflow** with `main` selected. Manual
+  runs from other branches do nothing.
 
 ## One-time setup
 

@@ -46,7 +46,8 @@ Webhooks the app acts on:
 | `ITEM` | `ERROR` with `ITEM_LOGIN_REQUIRED` | Mark "needs reconnect". |
 | `ITEM` | `PENDING_EXPIRATION`, `PENDING_DISCONNECT` | Mark "needs reconnect" with an "expires soon" message. |
 | `ITEM` | `LOGIN_REPAIRED` | Mark healthy and sync. |
-| `ITEM` | `USER_PERMISSION_REVOKED`, `USER_ACCOUNT_REVOKED` | Delete the bank's data. |
+| `ITEM` | `USER_PERMISSION_REVOKED` | Remove the item at Plaid and delete the bank's data. |
+| `ITEM` | `USER_ACCOUNT_REVOKED` | Delete that one account and its transactions. |
 
 ## `POST /bank` (page action)
 

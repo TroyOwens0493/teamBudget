@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { BankItemNotFoundError } from "./bank-sync";
 import {
   createTestBankSync,
+  makePlaidAccount,
   makePlaidTransaction,
   plaidError,
   syncPage,
@@ -304,6 +305,31 @@ describe("reconnecting and disconnecting", () => {
     await expect(bankSync.listTransactions(USER)).resolves.toEqual([]);
   });
 
+  it("waits for a running sync before deleting, so the sync cannot write data back", async () => {
+    const { api, bankSync } = await connectedBank();
+    let finishSync: () => void = () => undefined;
+    api.on("/transactions/sync", async () => {
+      await new Promise<void>((resolve) => {
+        finishSync = resolve;
+      });
+      return syncPage({
+        added: [makePlaidTransaction({ transaction_id: "tx_late" })],
+        next_cursor: "cursor_2",
+      });
+    });
+    api.on("/item/remove", { body: { request_id: "r" } });
+
+    const sync = bankSync.syncItem(ITEM);
+    await vi.waitFor(() => expect(api.requestsTo("/transactions/sync")).toHaveLength(2));
+    const disconnect = bankSync.disconnect(USER, ITEM);
+    finishSync();
+
+    await expect(sync).resolves.toMatchObject({ status: "healthy" });
+    await disconnect;
+    await expect(bankSync.listConnections(USER)).resolves.toEqual([]);
+    await expect(bankSync.listTransactions(USER)).resolves.toEqual([]);
+  });
+
   it("refuses to disconnect another user's bank", async () => {
     const { bankSync } = await connectedBank();
     await expect(bankSync.disconnect(OTHER_USER, ITEM)).rejects.toBeInstanceOf(
@@ -381,15 +407,85 @@ describe("BankSync.handleWebhook", () => {
     });
   });
 
-  it("deletes the bank's data when the user revokes access", async () => {
-    const { bankSync } = await connectedBank();
+  it("removes the item at Plaid and deletes its data when the user revokes access", async () => {
+    const { api, bankSync } = await connectedBank();
+    api.on("/item/remove", { body: { request_id: "r" } });
+
     await bankSync.handleWebhook({
       webhook_type: "ITEM",
       webhook_code: "USER_PERMISSION_REVOKED",
       item_id: ITEM,
     });
+
+    // Removing the item at Plaid stops billing and webhooks for it.
+    expect(api.requestsTo("/item/remove")).toEqual([{ access_token: "access-sandbox-1" }]);
     await expect(bankSync.listConnections(USER)).resolves.toEqual([]);
     await expect(bankSync.listTransactions(USER)).resolves.toEqual([]);
+  });
+
+  it("deletes only the revoked account when the user revokes one account", async () => {
+    const { api, bankSync } = createTestBankSync();
+    api
+      .on("/item/public_token/exchange", {
+        body: { access_token: "access-1", item_id: ITEM, request_id: "r" },
+      })
+      .on(
+        "/transactions/sync",
+        syncPage({
+          accounts: [
+            makePlaidAccount(),
+            makePlaidAccount({ account_id: "acc_savings", name: "Plaid Saving" }),
+          ],
+          added: [
+            makePlaidTransaction({ transaction_id: "tx_checking" }),
+            makePlaidTransaction({ transaction_id: "tx_savings", account_id: "acc_savings" }),
+          ],
+          next_cursor: "cursor_1",
+        }),
+      );
+    await bankSync.connect(USER, "public-1", "Bank");
+
+    await bankSync.handleWebhook({
+      webhook_type: "ITEM",
+      webhook_code: "USER_ACCOUNT_REVOKED",
+      item_id: ITEM,
+      account_id: "acc_savings",
+    });
+
+    const [connection] = await bankSync.listConnections(USER);
+    expect(connection.accounts.map((a) => a.id)).toEqual(["acc_checking"]);
+    const ids = (await bankSync.listTransactions(USER)).map((t) => t.id);
+    expect(ids).toEqual(["tx_checking"]);
+    expect(api.requestsTo("/item/remove")).toEqual([]);
+  });
+
+  it("applies a status webhook after a running sync, so the sync cannot undo it", async () => {
+    const { api, bankSync } = await connectedBank();
+    // Put the bank in the error state first.
+    api.on("/transactions/sync", plaidError("INSTITUTION_DOWN"));
+    await bankSync.syncItem(ITEM);
+
+    let finishSync: () => void = () => undefined;
+    api.on("/transactions/sync", async () => {
+      await new Promise<void>((resolve) => {
+        finishSync = resolve;
+      });
+      return syncPage({ next_cursor: "cursor_2" });
+    });
+    const sync = bankSync.syncItem(ITEM);
+    await vi.waitFor(() => expect(api.requestsTo("/transactions/sync")).toHaveLength(3));
+
+    const webhook = bankSync.handleWebhook({
+      webhook_type: "ITEM",
+      webhook_code: "ERROR",
+      item_id: ITEM,
+      error: { error_code: "ITEM_LOGIN_REQUIRED" },
+    });
+    finishSync();
+    await Promise.all([sync, webhook]);
+
+    const [connection] = await bankSync.listConnections(USER);
+    expect(connection.status).toBe("needs_reconnect");
   });
 
   it("ignores webhooks for unknown items and malformed payloads", async () => {

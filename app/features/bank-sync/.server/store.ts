@@ -40,7 +40,9 @@ export interface SyncBatch {
  * Bank sync code only talks to this interface. The in-memory version below is
  * for local development and tests. When Firebase is ready, add a Firestore
  * version that implements the same interface and swap it in
- * `getBankSyncStore()`. Store access tokens only where the server can read
+ * `getBankSync()`. `BankSync` never runs two writes for the same item at
+ * once, but `applySync` must still save the batch and cursor atomically, and
+ * must not recreate an item that was deleted. Store access tokens only where the server can read
  * them. Firestore security rules must block every client read of them.
  */
 export interface BankSyncStore {
@@ -50,6 +52,8 @@ export interface BankSyncStore {
   updateItem(itemId: string, update: BankItemUpdate): Promise<void>;
   /** Deletes the item with its accounts and transactions. */
   deleteItem(itemId: string): Promise<void>;
+  /** Deletes one account and its transactions, and keeps the rest of the item. */
+  deleteAccount(itemId: string, accountId: string): Promise<void>;
   /** Saves a sync batch and its cursor together, so a failure cannot save only part of it. */
   applySync(itemId: string, batch: SyncBatch): Promise<void>;
   listAccounts(itemId: string): Promise<BankAccount[]>;
@@ -90,6 +94,16 @@ export class InMemoryBankSyncStore implements BankSyncStore {
     this.items.delete(itemId);
     this.accounts.delete(itemId);
     this.transactions.delete(itemId);
+  }
+
+  async deleteAccount(itemId: string, accountId: string): Promise<void> {
+    this.accounts.get(itemId)?.delete(accountId);
+    const transactions = this.transactions.get(itemId);
+    for (const [id, transaction] of transactions ?? []) {
+      if (transaction.accountId === accountId) {
+        transactions?.delete(id);
+      }
+    }
   }
 
   async applySync(itemId: string, batch: SyncBatch): Promise<void> {

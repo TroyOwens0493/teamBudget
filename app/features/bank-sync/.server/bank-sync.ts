@@ -51,10 +51,17 @@ const PENDING_EXPIRATION_MESSAGE =
 const SYNC_ERROR_MESSAGE =
   "We could not sync this bank. We'll try again later.";
 
+/** Re-check cached webhook keys this often, so a key Plaid expires stops working. */
+const KEY_CACHE_TTL_MS = 60 * 60 * 1000;
+/** Remember unknown key IDs briefly, so fake webhooks cannot flood Plaid with lookups. */
+const MISSING_KEY_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHED_KEYS = 50;
+
 interface PlaidWebhook {
   webhook_type: string;
   webhook_code: string;
   item_id: string | null;
+  account_id: string | null;
   error_code: string | null;
 }
 
@@ -80,6 +87,7 @@ function parseWebhook(payload: unknown): PlaidWebhook | null {
     webhook_type: record.webhook_type,
     webhook_code: record.webhook_code,
     item_id: typeof record.item_id === "string" ? record.item_id : null,
+    account_id: typeof record.account_id === "string" ? record.account_id : null,
     error_code: errorCode,
   };
 }
@@ -96,9 +104,15 @@ export class BankSync {
   private readonly config: PlaidConfig;
   private readonly now: () => Date;
   private readonly logger: BankSyncLogger;
-  /** One queue per item, so two syncs of the same item never run at once. */
-  private readonly syncQueues = new Map<string, Promise<SyncResult>>();
-  private readonly verificationKeys = new Map<string, Plaid.JwkPublicKey>();
+  /**
+   * One queue per item. Syncs, deletions, and webhook status changes for the
+   * same item run one at a time, so one cannot undo another.
+   */
+  private readonly itemQueues = new Map<string, Promise<unknown>>();
+  private readonly verificationKeys = new Map<
+    string,
+    { key: Plaid.JwkPublicKey | null; fetchedAtMs: number }
+  >();
 
   constructor({ plaid, store, config, now, logger }: BankSyncOptions) {
     this.plaid = plaid;
@@ -183,15 +197,7 @@ export class BankSync {
   /** Removes the connection at Plaid and deletes its stored data. */
   async disconnect(userId: string, itemId: string): Promise<void> {
     const item = await this.getOwnedItem(userId, itemId);
-    try {
-      await this.plaid.item.remove({ access_token: item.accessToken });
-    } catch (error) {
-      // Delete the local data anyway. The user asked for it to be gone.
-      this.logger.warn(
-        `Could not remove item ${itemId} at Plaid: ${describeErrorForLog(error)}`,
-      );
-    }
-    await this.store.deleteItem(itemId);
+    await this.removeItem(item);
   }
 
   /**
@@ -224,7 +230,7 @@ export class BankSync {
         .filter(
           (item) =>
             item.status !== "needs_reconnect" &&
-            !this.syncQueues.has(item.itemId) &&
+            !this.itemQueues.has(item.itemId) &&
             (item.lastSyncedAt === null ||
               Date.parse(item.lastSyncedAt) < cutoff),
         )
@@ -234,18 +240,7 @@ export class BankSync {
 
   /** Gets new, changed, and removed transactions from Plaid for one item. */
   syncItem(itemId: string): Promise<SyncResult> {
-    const previous = this.syncQueues.get(itemId);
-    const next = (previous ?? Promise.resolve())
-      .catch(() => undefined)
-      .then(() => this.runSync(itemId));
-    this.syncQueues.set(itemId, next);
-    const clear = () => {
-      if (this.syncQueues.get(itemId) === next) {
-        this.syncQueues.delete(itemId);
-      }
-    };
-    next.then(clear, clear);
-    return next;
+    return this.runExclusive(itemId, () => this.runSync(itemId));
   }
 
   async listConnections(userId: string): Promise<BankConnection[]> {
@@ -292,32 +287,81 @@ export class BankSync {
       await this.syncItem(item.itemId);
     } else if (type === "ITEM" && code === "ERROR") {
       if (webhook.error_code && needsReconnect(webhook.error_code)) {
-        await this.store.updateItem(item.itemId, {
-          status: "needs_reconnect",
-          statusMessage: RECONNECT_MESSAGE,
-        });
+        await this.setStatus(item.itemId, "needs_reconnect", RECONNECT_MESSAGE);
       }
     } else if (
       type === "ITEM" &&
       (code === "PENDING_EXPIRATION" || code === "PENDING_DISCONNECT")
     ) {
-      await this.store.updateItem(item.itemId, {
-        status: "needs_reconnect",
-        statusMessage: PENDING_EXPIRATION_MESSAGE,
-      });
+      await this.setStatus(
+        item.itemId,
+        "needs_reconnect",
+        PENDING_EXPIRATION_MESSAGE,
+      );
     } else if (type === "ITEM" && code === "LOGIN_REPAIRED") {
-      await this.store.updateItem(item.itemId, {
-        status: "healthy",
-        statusMessage: null,
-      });
+      await this.setStatus(item.itemId, "healthy", null);
       await this.syncItem(item.itemId);
-    } else if (
-      type === "ITEM" &&
-      (code === "USER_PERMISSION_REVOKED" || code === "USER_ACCOUNT_REVOKED")
-    ) {
-      // The user withdrew access at the bank or at Plaid. Delete their data.
-      await this.store.deleteItem(item.itemId);
+    } else if (type === "ITEM" && code === "USER_PERMISSION_REVOKED") {
+      // The user withdrew access to the whole bank connection.
+      await this.removeItem(item);
+    } else if (type === "ITEM" && code === "USER_ACCOUNT_REVOKED") {
+      // The user withdrew access to one account. Keep the others.
+      const accountId = webhook.account_id;
+      if (accountId) {
+        await this.runExclusive(item.itemId, () =>
+          this.store.deleteAccount(item.itemId, accountId),
+        );
+      }
     }
+  }
+
+  /**
+   * Runs `task` after every earlier task for the same item has finished.
+   * Do not call another queued method from inside `task`: it would wait for
+   * itself.
+   */
+  private runExclusive<T>(itemId: string, task: () => Promise<T>): Promise<T> {
+    const previous = this.itemQueues.get(itemId) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(task);
+    this.itemQueues.set(itemId, next);
+    const clear = () => {
+      if (this.itemQueues.get(itemId) === next) {
+        this.itemQueues.delete(itemId);
+      }
+    };
+    next.then(clear, clear);
+    return next;
+  }
+
+  private setStatus(
+    itemId: string,
+    status: BankConnectionStatus,
+    statusMessage: string | null,
+  ): Promise<void> {
+    return this.runExclusive(itemId, async () => {
+      // The item may have been deleted while this waited in the queue.
+      if (await this.store.getItem(itemId)) {
+        await this.store.updateItem(itemId, { status, statusMessage });
+      }
+    });
+  }
+
+  /**
+   * Removes the item at Plaid (which stops billing and webhooks) and deletes
+   * its stored data, after any running sync finishes.
+   */
+  private removeItem(item: StoredBankItem): Promise<void> {
+    return this.runExclusive(item.itemId, async () => {
+      try {
+        await this.plaid.item.remove({ access_token: item.accessToken });
+      } catch (error) {
+        // Delete the local data anyway. The user asked for it to be gone.
+        this.logger.warn(
+          `Could not remove item ${item.itemId} at Plaid: ${describeErrorForLog(error)}`,
+        );
+      }
+      await this.store.deleteItem(item.itemId);
+    });
   }
 
   private async getOwnedItem(
@@ -332,15 +376,40 @@ export class BankSync {
   }
 
   private async getVerificationKey(keyId: string): Promise<Plaid.JwkPublicKey> {
+    const nowMs = this.now().getTime();
     const cached = this.verificationKeys.get(keyId);
-    if (cached && cached.expired_at === null) {
-      return cached;
+    if (cached) {
+      const ttl = cached.key ? KEY_CACHE_TTL_MS : MISSING_KEY_TTL_MS;
+      if (nowMs - cached.fetchedAtMs < ttl) {
+        if (!cached.key) {
+          throw new Error("Unknown webhook verification key.");
+        }
+        return cached.key;
+      }
     }
-    const response = await this.plaid.webhook.getVerificationKey({
-      key_id: keyId,
-    });
-    this.verificationKeys.set(keyId, response.key);
-    return response.key;
+
+    let key: Plaid.JwkPublicKey | null = null;
+    try {
+      key = (await this.plaid.webhook.getVerificationKey({ key_id: keyId })).key;
+    } catch (error) {
+      // Cache Plaid's "no such key" answer. Do not cache network failures.
+      if (!getPlaidErrorDetails(error)) {
+        throw error;
+      }
+    }
+
+    if (!this.verificationKeys.has(keyId) && this.verificationKeys.size >= MAX_CACHED_KEYS) {
+      const oldest = this.verificationKeys.keys().next().value;
+      if (oldest !== undefined) {
+        this.verificationKeys.delete(oldest);
+      }
+    }
+    this.verificationKeys.set(keyId, { key, fetchedAtMs: nowMs });
+
+    if (!key) {
+      throw new Error("Unknown webhook verification key.");
+    }
+    return key;
   }
 
   private async runSync(itemId: string): Promise<SyncResult> {
@@ -419,8 +488,10 @@ export class BankSync {
     });
 
     // Clear an earlier sync error. Keep "needs_reconnect": a bank can still
-    // sync for a while after it warns that the login will expire.
-    if (item.status === "error") {
+    // sync for a while after it warns that the login will expire. Read the
+    // item again, because a webhook may have changed its status mid-sync.
+    const current = await this.store.getItem(item.itemId);
+    if (current?.status === "error") {
       await this.store.updateItem(item.itemId, {
         status: "healthy",
         statusMessage: null,

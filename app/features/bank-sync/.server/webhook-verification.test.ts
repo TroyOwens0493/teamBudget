@@ -120,6 +120,41 @@ describe("verifyPlaidWebhook", () => {
 });
 
 describe("BankSync.verifyWebhook", () => {
+  it("fetches the key again after an hour, so an expired key stops working", async () => {
+    let nowMs = NOW_MS;
+    const { api, bankSync } = createTestBankSync({ now: () => new Date(nowMs) });
+    api
+      .on("/webhook_verification_key/get", { body: { key: verificationKey(), request_id: "r" } })
+      .on("/webhook_verification_key/get", {
+        body: { key: verificationKey({ expired_at: NOW_SECONDS }), request_id: "r" },
+      });
+
+    await expect(bankSync.verifyWebhook(BODY, signWebhook(BODY))).resolves.toBe(true);
+
+    nowMs = NOW_MS + 61 * 60 * 1000;
+    const freshJwt = signWebhook(BODY, { iat: nowMs / 1000 });
+    await expect(bankSync.verifyWebhook(BODY, freshJwt)).resolves.toBe(false);
+    expect(api.requestsTo("/webhook_verification_key/get")).toHaveLength(2);
+  });
+
+  it("remembers unknown key IDs, so fake webhooks cannot flood Plaid", async () => {
+    const { api, bankSync } = createTestBankSync({ now: () => new Date(NOW_MS) });
+    api.on("/webhook_verification_key/get", {
+      status: 400,
+      body: {
+        error_type: "INVALID_INPUT",
+        error_code: "INVALID_WEBHOOK_VERIFICATION_KEY_ID",
+        error_message: "invalid key_id provided",
+        display_message: null,
+      },
+    });
+
+    await expect(bankSync.verifyWebhook(BODY, signWebhook(BODY))).resolves.toBe(false);
+    await expect(bankSync.verifyWebhook(BODY, signWebhook(BODY))).resolves.toBe(false);
+
+    expect(api.requestsTo("/webhook_verification_key/get")).toHaveLength(1);
+  });
+
   it("gets the key from Plaid once and then reuses it", async () => {
     const { api, bankSync } = createTestBankSync({ now: () => new Date(NOW_MS) });
     api.on("/webhook_verification_key/get", {

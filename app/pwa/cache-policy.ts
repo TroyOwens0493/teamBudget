@@ -13,8 +13,11 @@ export function cacheNames(version: string) {
   return {
     /** App files listed at build time. Safe to keep: no user data. */
     precache: `${CACHE_PREFIX}precache-${version}`,
-    /** Public files cached while the app runs, such as fonts and icons. */
-    runtime: `${CACHE_PREFIX}runtime`,
+    /**
+     * Files cached while the app runs, such as fonts and icons. The version is
+     * in the name so old copies are deleted when a new version activates.
+     */
+    runtime: `${CACHE_PREFIX}runtime-${version}`,
   };
 }
 

@@ -57,10 +57,10 @@ describe("chooseCacheStrategy", () => {
 });
 
 describe("cacheNames", () => {
-  it("puts the build version in the precache name", () => {
+  it("puts the build version in both cache names", () => {
     expect(cacheNames("abc")).toEqual({
       precache: "team-budget-precache-abc",
-      runtime: "team-budget-runtime",
+      runtime: "team-budget-runtime-abc",
     });
   });
 });
