@@ -5,3 +5,14 @@
 # React Router
 /.react-router/
 /build/
+
+# Tests
+/coverage/
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Local environment files
+.env.*
+!.env.example
