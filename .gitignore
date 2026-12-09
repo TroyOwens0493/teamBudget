@@ -1,7 +1,25 @@
 .DS_Store
 .env
+.env.local
+.env.*.local
 /node_modules/
+/tools/firestore-rules-tests/node_modules/
+firestore-debug.log
 
 # React Router
 /.react-router/
 /build/
+
+# Additional environment files
+.env.*
+!.env.example
+
+# Firebase local artifacts
+.firebase/
+firebase-debug.log*
+ui-debug.log*
+
+# Testing artifacts
+coverage/
+playwright-report/
+test-results/
