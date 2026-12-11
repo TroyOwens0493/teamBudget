@@ -3,6 +3,7 @@ import type { Route } from "./+types/home";
 
 import { useAuth } from "~/auth/AuthProvider";
 import { ProtectedRouteGate } from "~/components/auth/RouteGuards";
+import { MonthPicker } from "~/components/inputs/MonthPicker";
 import { AuthenticatedHeader } from "~/components/navigation/AuthenticatedHeader";
 import { firestoreBudgetRepository } from "~/lib/budgetRepository.client";
 import {
@@ -28,6 +29,12 @@ interface EditableCategory {
   id: string;
   name: string;
   amount: string;
+}
+
+interface MonthDraftSnapshot {
+  month: string;
+  income: string;
+  categories: EditableCategory[];
 }
 
 function currentMonth(): string {
@@ -65,6 +72,25 @@ function toEditableCategories(categories: BudgetCategory[] | undefined): Editabl
   }));
 }
 
+function snapshotsEqual(left: MonthDraftSnapshot, right: MonthDraftSnapshot): boolean {
+  if (left.month !== right.month || left.income !== right.income) {
+    return false;
+  }
+
+  if (left.categories.length !== right.categories.length) {
+    return false;
+  }
+
+  return left.categories.every((category, index) => {
+    const candidate = right.categories[index];
+    return (
+      category.id === candidate?.id &&
+      category.name === candidate?.name &&
+      category.amount === candidate?.amount
+    );
+  });
+}
+
 export default function Home() {
   const { user } = useAuth();
   const [month, setMonth] = useState("");
@@ -79,6 +105,7 @@ export default function Home() {
   const [saveError, setSaveError] = useState("");
   const [saveMessage, setSaveMessage] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [loadedSnapshot, setLoadedSnapshot] = useState<MonthDraftSnapshot | null>(null);
 
   useEffect(() => {
     setMonth(currentMonth());
@@ -103,10 +130,18 @@ export default function Home() {
         const sortedBudgets = [...budgets].sort((a, b) => b.month.localeCompare(a.month));
         const selectedBudget = sortedBudgets.find((entry) => entry.month === month);
 
+        const nextIncome = selectedBudget ? formatMoneyInput(selectedBudget.incomeCents) : "0.00";
+        const nextCategories = toEditableCategories(selectedBudget?.categories);
+
         setSavedBudgets(sortedBudgets);
-        setIncome(selectedBudget ? formatMoneyInput(selectedBudget.incomeCents) : "0.00");
-        setCategories(toEditableCategories(selectedBudget?.categories));
+        setIncome(nextIncome);
+        setCategories(nextCategories);
         setIsSaved(Boolean(selectedBudget));
+        setLoadedSnapshot({
+          month,
+          income: nextIncome,
+          categories: nextCategories,
+        });
         setSaveMessage("");
         setSaveError("");
       })
@@ -157,6 +192,18 @@ export default function Home() {
     : null;
 
   const canSave = amountsAreValid && !isLoading && !isSaving;
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (!loadedSnapshot || !month || isLoading || isSaving) {
+      return false;
+    }
+
+    return !snapshotsEqual(loadedSnapshot, {
+      month,
+      income,
+      categories,
+    });
+  }, [categories, income, isLoading, isSaving, loadedSnapshot, month]);
 
   const allocationGradient = useMemo(() => {
     if (!budgetCategories || budgetCategories.length === 0) {
@@ -268,7 +315,13 @@ export default function Home() {
       setSavedBudgets((existing) =>
         [savedBudget, ...existing.filter((saved) => saved.month !== month)].sort((a, b) => b.month.localeCompare(a.month))
       );
-      setCategories(toEditableCategories(savedBudget.categories));
+      const savedCategories = toEditableCategories(savedBudget.categories);
+      setCategories(savedCategories);
+      setLoadedSnapshot({
+        month,
+        income: formatMoneyInput(savedBudget.incomeCents),
+        categories: savedCategories,
+      });
       setIsSaved(true);
       setSaveMessage(`${monthLabel(month)} budget saved.`);
     } catch (error: unknown) {
@@ -276,6 +329,23 @@ export default function Home() {
     } finally {
       setIsSaving(false);
     }
+  }
+
+  function requestMonthChange(nextMonth: string) {
+    if (!nextMonth || nextMonth === month || isLoading || isSaving) {
+      return;
+    }
+
+    if (hasUnsavedChanges) {
+      const shouldContinue = window.confirm(
+        "You have unsaved budget changes for this month. Switch months and discard those edits?"
+      );
+      if (!shouldContinue) {
+        return;
+      }
+    }
+
+    setMonth(nextMonth);
   }
 
   const statusLabel =
@@ -299,7 +369,7 @@ export default function Home() {
               <button
                 type="button"
                 className="month-control-button"
-                onClick={() => setMonth((value) => shiftMonth(value || currentMonth(), -1))}
+                onClick={() => requestMonthChange(shiftMonth(month || currentMonth(), -1))}
                 disabled={isLoading || isSaving}
               >
                 Previous month
@@ -307,23 +377,20 @@ export default function Home() {
               <button
                 type="button"
                 className="month-control-button"
-                onClick={() => setMonth((value) => shiftMonth(value || currentMonth(), 1))}
+                onClick={() => requestMonthChange(shiftMonth(month || currentMonth(), 1))}
                 disabled={isLoading || isSaving}
               >
                 Next month
               </button>
             </div>
           </div>
-          <div className="month-picker">
-            <label htmlFor="budget-month">Budget month</label>
-            <input
-              id="budget-month"
-              type="month"
-              value={month}
-              onChange={(event) => setMonth(event.target.value)}
-              disabled={isLoading || isSaving}
-            />
-          </div>
+          <MonthPicker
+            id="budget-month"
+            label="Budget month"
+            value={month}
+            onChange={requestMonthChange}
+            disabled={isLoading || isSaving}
+          />
         </section>
 
         {loadError ? (
@@ -480,7 +547,7 @@ export default function Home() {
                   value={savedBudgets.some((budget) => budget.month === month) ? month : ""}
                   onChange={(event) => {
                     if (event.target.value) {
-                      setMonth(event.target.value);
+                      requestMonthChange(event.target.value);
                     }
                   }}
                   disabled={isLoading || isSaving || savedBudgets.length === 0}
@@ -565,7 +632,7 @@ export default function Home() {
           <div className="trend-list">
             {trendData.map((entry) => (
               <div className="trend-item" key={entry.month}>
-                <button type="button" onClick={() => setMonth(entry.month)} aria-label={`Open ${monthLabel(entry.month)} budget`}>
+                <button type="button" onClick={() => requestMonthChange(entry.month)} aria-label={`Open ${monthLabel(entry.month)} budget`}>
                   <div className="trend-item-header">
                     <span className="trend-item-month">{monthLabel(entry.month, "short")}</span>
                     <span>{formatCurrency(entry.assignedCents)} / {formatCurrency(entry.incomeCents)}</span>

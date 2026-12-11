@@ -8,7 +8,7 @@
     "rules:test": "npx --yes firebase-tools emulators:exec --config firebase.emulators.phase3.json --project demo-team-budget-security \"npm --prefix tools/firestore-rules-tests test\"",
     "start": "react-router-serve ./build/server/index.js",
     "test:money": "tsx --test app/lib/money.test.ts",
-    "test": "vitest run app/lib/budgets.test.ts",
+    "test": "vitest run app/lib/budgets.test.ts app/components/inputs/MonthPicker.test.ts",
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {
