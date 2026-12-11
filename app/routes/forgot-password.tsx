@@ -46,55 +46,58 @@ export default function ForgotPasswordRoute() {
 
   return (
     <PublicOnlyRouteGate>
-      <main className="mx-auto max-w-md px-4 py-10">
-        <h1 className="text-2xl font-semibold">Reset password</h1>
-        <p className="mt-2 text-sm text-gray-600">Enter your email and we will send reset instructions.</p>
+      <main className="auth-shell">
+        <section className="auth-card" aria-labelledby="forgot-password-title">
+          <p className="eyebrow">ACCOUNT RECOVERY</p>
+          <h1 id="forgot-password-title">Reset password</h1>
+          <p className="page-description">Enter your email and we will send reset instructions.</p>
 
-        <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
-          <div>
-            <label htmlFor="forgot-email" className="block text-sm font-medium">
+          <form className="auth-form" onSubmit={onSubmit} noValidate>
+            <div className="auth-field">
+              <label htmlFor="forgot-email" className="auth-label">
               Email
-            </label>
-            <input
-              id="forgot-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              </label>
+              <input
+                id="forgot-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                className="auth-input"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                disabled={isSubmitting}
+                required
+              />
+            </div>
+
+            {errorMessage ? (
+              <p className="field-error" role="alert">
+                {errorMessage}
+              </p>
+            ) : null}
+
+            {successMessage ? (
+              <p className="success-message" role="status">
+                {successMessage}
+              </p>
+            ) : null}
+
+            <button
+              type="submit"
+              className="auth-primary-button"
               disabled={isSubmitting}
-              required
-            />
-          </div>
+            >
+              {isSubmitting ? "Sending..." : "Send reset email"}
+            </button>
+          </form>
 
-          {errorMessage ? (
-            <p className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-              {errorMessage}
-            </p>
-          ) : null}
-
-          {successMessage ? (
-            <p className="rounded border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-700" role="status">
-              {successMessage}
-            </p>
-          ) : null}
-
-          <button
-            type="submit"
-            className="w-full rounded bg-blue-600 px-4 py-2 font-medium text-white disabled:opacity-60"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? "Sending..." : "Send reset email"}
-          </button>
-        </form>
-
-        <p className="mt-4 text-sm">
-          Back to{" "}
-          <Link to="/login" className="text-blue-700 underline">
+          <p className="auth-links">
+            Back to{" "}
+            <Link to="/login" className="auth-link">
             login
-          </Link>
-        </p>
+            </Link>
+          </p>
+        </section>
       </main>
     </PublicOnlyRouteGate>
   );

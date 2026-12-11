@@ -1,53 +1,36 @@
-import { useState } from "react";
+import { Link } from "react-router";
 
 import { useAuth } from "~/auth/AuthProvider";
 import { ProtectedRouteGate } from "~/components/auth/RouteGuards";
-import { toAuthErrorMessage } from "~/lib/auth-errors";
+import { AuthenticatedHeader } from "~/components/navigation/AuthenticatedHeader";
 
 export default function DashboardRoute() {
-  const { user, logout } = useAuth();
-  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  const handleLogout = async () => {
-    setErrorMessage(null);
-    setIsLoggingOut(true);
-
-    try {
-      await logout();
-    } catch (error: unknown) {
-      setErrorMessage(toAuthErrorMessage(error));
-    } finally {
-      setIsLoggingOut(false);
-    }
-  };
+  const { user } = useAuth();
 
   return (
     <ProtectedRouteGate>
-      <main className="mx-auto max-w-2xl px-4 py-10">
-        <h1 className="text-2xl font-semibold">Team Budget Dashboard</h1>
-        <p className="mt-2 text-sm text-gray-600">Temporary protected route for upcoming budget features.</p>
+      <main className="app-shell">
+        <AuthenticatedHeader />
 
-        <section className="mt-6 rounded border border-gray-200 p-4">
-          <h2 className="text-lg font-medium">Signed in user</h2>
-          <p className="mt-2 text-sm">Display name: {user?.displayName ?? "Not set"}</p>
-          <p className="text-sm">Email: {user?.email ?? "Unknown"}</p>
+        <section className="page-heading" aria-labelledby="account-title">
+          <div>
+            <p className="eyebrow">ACCOUNT OVERVIEW</p>
+            <h1 id="account-title">Welcome back</h1>
+            <p className="page-description">Manage your account and jump back into your monthly budget plan.</p>
+          </div>
         </section>
 
-        {errorMessage ? (
-          <p className="mt-4 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-            {errorMessage}
-          </p>
-        ) : null}
+        <section className="budget-workspace dashboard-workspace" aria-label="Account details">
+          <h2>Signed in account</h2>
+          <p className="dashboard-detail">Display name: {user?.displayName ?? "Not set"}</p>
+          <p className="dashboard-detail">Email: {user?.email ?? "Unknown"}</p>
 
-        <button
-          type="button"
-          className="mt-6 rounded bg-gray-800 px-4 py-2 text-white disabled:opacity-60"
-          onClick={handleLogout}
-          disabled={isLoggingOut}
-        >
-          {isLoggingOut ? "Logging out..." : "Log out"}
-        </button>
+          <div className="dashboard-actions">
+            <Link to="/" className="save-button dashboard-link-button">
+              Open monthly budget
+            </Link>
+          </div>
+        </section>
       </main>
     </ProtectedRouteGate>
   );
