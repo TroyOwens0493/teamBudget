@@ -1,0 +1,110 @@
+name: Deploy
+
+# Runs after CI passes on main, or by hand from the Actions tab.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  # The commit to deploy: the one CI tested, or the current one for a manual run.
+  DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  publish:
+    name: Publish Docker image
+    # Manual runs deploy main only. A run from another branch would skip
+    # review and overwrite the :latest image.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Choose image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ env.DEPLOY_SHA }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ env.DEPLOY_SHA }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    name: Deploy to production
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - name: Trigger the host's deploy hook
+        env:
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$DEPLOY_HOOK_URL" ]; then
+            echo "::notice::DEPLOY_HOOK_URL is not set, so the image was published but not deployed. See docs/deployment.md."
+            exit 0
+          fi
+          curl --fail --silent --show-error --request POST "$DEPLOY_HOOK_URL" > /dev/null
+          echo "Deploy started."
+
+      - name: Wait for the new version to go live
+        env:
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          DEPLOY_HOOK_URL: ${{ secrets.DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$PRODUCTION_URL" ] || [ -z "$DEPLOY_HOOK_URL" ]; then
+            echo "::notice::PRODUCTION_URL or DEPLOY_HOOK_URL is not set, so the live check was skipped."
+            exit 0
+          fi
+          for attempt in $(seq 1 60); do
+            version=$(curl --silent --max-time 10 "$PRODUCTION_URL/healthz" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
+            if [ "$version" = "$DEPLOY_SHA" ]; then
+              echo "Version $DEPLOY_SHA is live."
+              exit 0
+            fi
+            echo "Attempt $attempt: live version is '${version:-unreachable}'. Waiting..."
+            sleep 15
+          done
+          echo "::error::Version $DEPLOY_SHA did not go live within 15 minutes."
+          exit 1

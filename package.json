@@ -4,32 +4,49 @@
   "type": "module",
   "scripts": {
     "build": "react-router build",
+    "check": "npm run typecheck && npm test && npm run build",
     "dev": "react-router dev",
     "rules:test": "npx --yes firebase-tools emulators:exec --config firebase.emulators.phase3.json --project demo-team-budget-security \"npm --prefix tools/firestore-rules-tests test\"",
     "start": "react-router-serve ./build/server/index.js",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "test:money": "tsx --test app/lib/money.test.ts",
-    "test": "vitest run app/lib/budgets.test.ts app/components/inputs/MonthPicker.test.ts",
-    "typecheck": "react-router typegen && tsc"
+    "test:watch": "vitest",
+    "typecheck": "react-router typegen && tsc && tsc -p tsconfig.sw.json"
   },
   "dependencies": {
     "@react-router/node": "^7.18.5",
     "@react-router/serve": "^7.18.5",
     "firebase": "^13.4.0",
+    "firebase-admin": "^13.6.0",
     "isbot": "^5.1.36",
+    "plaid": "^51.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-plaid-link": "^5.0.0",
     "react-router": "^7.18.5"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@react-router/dev": "^7.18.5",
     "@tailwindcss/vite": "^4.2.2",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.12",
     "@types/node": "^22",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.0",
+    "jsdom": "^31.0.1",
     "tailwindcss": "^4.2.2",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vite": "^8.0.3",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

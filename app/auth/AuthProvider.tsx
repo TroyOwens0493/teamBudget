@@ -1,6 +1,6 @@
 import {
   browserLocalPersistence,
-  onAuthStateChanged,
+  onIdTokenChanged,
   setPersistence,
   type User,
 } from "firebase/auth";
@@ -14,7 +14,20 @@ import {
   type RegisterInput,
 } from "~/lib/auth.client";
 import { getFirebaseClientServices, isFirebaseClientAvailable } from "~/lib/firebase.client";
+import { clearCachedUserData } from "~/pwa/clear-user-data";
 import { ensureUserProfileForAuthUser } from "~/lib/user-profile.client";
+
+const AUTH_TOKEN_COOKIE_NAME = "team_budget_id_token";
+
+function setAuthTokenCookie(idToken: string): void {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${AUTH_TOKEN_COOKIE_NAME}=${encodeURIComponent(idToken)}; Path=/; SameSite=Lax${secure}`;
+}
+
+function clearAuthTokenCookie(): void {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${AUTH_TOKEN_COOKIE_NAME}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+}
 
 type AuthContextValue = {
   user: AuthenticatedUser | null;
@@ -64,7 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         await setPersistence(auth, browserLocalPersistence);
 
-        unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+        unsubscribe = onIdTokenChanged(auth, async (nextUser) => {
           if (!isMounted) {
             return;
           }
@@ -77,6 +90,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             void ensureUserProfileForAuthUser(nextUser).catch((error: unknown) => {
               console.error("Failed to initialize user profile", error);
             });
+
+            try {
+              setAuthTokenCookie(await nextUser.getIdToken());
+            } catch (error) {
+              console.error("Could not refresh Firebase auth token cookie", error);
+            }
+          } else {
+            clearAuthTokenCookie();
           }
 
           setUser(toAuthenticatedUser(nextUser));
@@ -126,6 +147,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await loginWithEmail(email, password);
       },
       logout: async () => {
+        clearAuthTokenCookie();
+        await clearCachedUserData().catch((error: unknown) => {
+          console.warn("Could not clear cached user data on logout", error);
+        });
         await logoutCurrentUser();
       },
       resetPassword: async (email: string) => {

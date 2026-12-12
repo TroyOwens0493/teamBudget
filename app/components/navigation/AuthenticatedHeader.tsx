@@ -6,10 +6,11 @@ import { toAuthErrorMessage } from "~/lib/auth-errors";
 
 const PRIMARY_NAV_ITEMS = [
   { to: "/", label: "Monthly Budget" },
+  { to: "/bank", label: "Bank Sync" },
   { to: "/dashboard", label: "Account" },
 ] as const;
 
-const UPCOMING_ITEMS = ["Bank Sync", "Shared Budgets"] as const;
+const UPCOMING_ITEMS = ["Shared Budgets"] as const;
 
 export function AuthenticatedHeader() {
   const { user, logout } = useAuth();

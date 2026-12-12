@@ -15,8 +15,19 @@ WORKDIR /app
 RUN npm run build
 
 FROM node:24-alpine
+# The commit SHA. /healthz reports it so the deploy workflow can tell when the
+# new version is live.
+ARG APP_VERSION=dev
+ENV NODE_ENV=production \
+    PORT=3000 \
+    APP_VERSION=$APP_VERSION
 COPY ./package.json package-lock.json /app/
 COPY --from=production-dependencies-env /app/node_modules /app/node_modules
 COPY --from=build-env /app/build /app/build
 WORKDIR /app
+# Run as the image's unprivileged "node" user instead of root.
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD wget --quiet --spider "http://127.0.0.1:${PORT}/healthz" || exit 1
 CMD ["npm", "run", "start"]

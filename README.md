@@ -1,70 +1,67 @@
 # Team Budget
 
-Team Budget is a responsive monthly budgeting application built with React Router v7, TypeScript, Vite, Firebase Authentication, and Cloud Firestore.
+Team Budget is a React Router v7 + TypeScript web application for authenticated monthly budgeting with Firebase and optional Plaid bank synchronization.
 
-The app supports authenticated monthly budget planning with Firestore-backed persistence and secure, rules-tested data access.
+The app keeps the existing Firebase-authenticated budgeting experience and adds:
+- optional bank connection and transaction sync (Plaid)
+- installable PWA support
+- CI/CD, Docker, and deployment automation
 
-## Current functionality
+## Core features
 
-- Firebase email/password authentication:
-  - Registration
-  - Login
-  - Logout
-  - Password reset
-- Protected application routes with unauthenticated redirects.
-- Authenticated monthly budgeting workflow:
-  - Set monthly income
-  - Create, edit, and delete budget categories
-  - See assigned and remaining balance calculations
-  - Save and reopen month budgets
-- Firestore-backed persistence using shared service modules (no localStorage persistence for core budget data).
-- Authenticated header with responsive navigation and account actions.
-- Account dashboard route for signed-in user context.
+### Budgeting and account flows
+- Firebase email/password authentication (register, login, reset password, logout)
+- Protected routes and authenticated header/navigation
+- Monthly budget planning with:
+  - income entry
+  - category create/edit/delete
+  - assigned and remaining totals
+  - month-to-month navigation with custom MonthPicker
+  - unsaved-change protection when switching months
+- Firestore-backed persistence for budget data
+- Dashboard and budget analytics panels (allocation and trend views)
 
-## UI and analytics experience
+### Bank sync (optional)
+- Plaid Link connection and reconnection flows
+- Connected bank account cards and transaction list
+- Manual sync controls
+- Plaid webhook verification
+- Sandbox simulation controls for reconnect testing
 
-The budget interface includes visual budget insights inspired by teammate UI exploration:
+When Plaid is not configured, budgeting still works and bank sync shows an unconfigured state.
 
-- Month navigation controls
-- Allocation-focused summary cards
-- Category allocation breakdown with percentages
-- Multi-month utilization trend view based on saved budget months
+### PWA
+- Web app manifest and installable metadata
+- Service worker registration in production builds
+- Offline fallback page
+- Cache policy that avoids caching private API or personalized page data
 
-These visualizations are connected to the existing authenticated Firestore data flow.
+## Local setup
 
-## Local development
+Prerequisites:
+- Node.js 24+
+- npm
 
-Use Node.js 24 and npm.
+Install:
 
 ```bash
 npm ci
+cp .env.example .env
+```
+
+Start development server:
+
+```bash
 npm run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173).
 
-## Verification commands
+## Required environment variables
 
-```bash
-npm run test
-npm run test:money
-npm run rules:test
-npm run typecheck
-npm run build
-npm start
-```
+See [.env.example](.env.example) for placeholders.
 
-## Firebase setup (Spark plan)
-
-This project uses the Firebase JavaScript client SDK for Authentication and Cloud Firestore on the free Spark plan.
-
-### 1) Configure local environment variables
-
-1. Copy `.env.example` to `.env.local`.
-2. Fill in the Firebase Web App values from the Firebase Console.
-
-Required keys:
-
+### Firebase client (required for auth + budget data)
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN`
 - `VITE_FIREBASE_PROJECT_ID`
@@ -72,52 +69,84 @@ Required keys:
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
 
-`.env.local` is gitignored to keep credentials out of source control.
+### Firebase Admin (required for server-side bank endpoint auth)
+Use one of these:
+- `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`
+- `FIREBASE_SERVICE_ACCOUNT_JSON`
 
-### 2) Firebase client module
+### Plaid (optional)
+- `PLAID_CLIENT_ID`
+- `PLAID_SECRET`
+- `PLAID_ENV` (`sandbox` or `production`)
+- `PLAID_COUNTRY_CODES` (optional, defaults to `US`)
+- `PLAID_WEBHOOK_URL` (optional but recommended for deployed environments)
 
-Firebase is initialized in `app/lib/firebase.client.ts`.
+## Firebase and security notes
 
-- Reuses an existing Firebase app instance when available.
-- Prevents duplicate initialization.
-- Exposes `auth` and `db` from a single reusable function.
-- Guards against server-side execution for SSR safety.
+- Firebase client SDK is initialized in browser-only code.
+- Firestore rules remain deny-by-default and are validated with emulator tests.
+- Server-side bank endpoints do not trust user IDs from client form data.
+- Server verifies Firebase identity tokens before allowing bank API access.
+- Plaid secrets and access tokens remain server-side.
 
-### 3) Use in browser code only
+## Plaid sandbox setup
 
-```ts
-import { getFirebaseClientServices } from "~/lib/firebase.client";
+For local testing, use Plaid sandbox keys and `PLAID_ENV=sandbox`.
 
-const { auth, db } = getFirebaseClientServices();
-```
+Typical sandbox credentials in Plaid Link:
+- username: `user_good`
+- password: `pass_good`
 
-Do not call this from server-only code.
+Do not connect real financial accounts in local/dev test runs.
 
-## Architecture references
+## Testing and verification
 
-- Firestore architecture and security: `docs/firestore-architecture.md`
-- Firestore services and teammate handoff notes: `docs/firestore-services.md`
-- Firestore security rules: `firestore.rules`
-
-## Security and rules validation
-
-Security rules are deny-by-default and validated with the emulator harness.
+Run the full suite:
 
 ```bash
+npm test
+npm run test:money
 npm run rules:test
+npm run typecheck
+npm run build
 ```
 
-This command uses:
+E2E (Playwright):
 
-- `firebase.emulators.phase3.json`
-- demo project ID `demo-team-budget-security`
-- isolated rules test harness in `tools/firestore-rules-tests/`
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
 
-## Notes on unfinished or future work
+## PWA behavior
 
-The following are planned and not yet complete in this branch:
+- Static assets and public install files are cached.
+- API responses, route data payloads, and personalized pages are never cached.
+- Logout clears runtime caches and registered user-data cleanup hooks.
 
-- Bank synchronization workflows
-- Shared budgeting collaboration workflows
-- Invitation acceptance and member-management flows
-- Full accessibility and Lighthouse audit pass for release certification
+See [docs/pwa.md](docs/pwa.md).
+
+## CI/CD and deployment
+
+- CI workflow runs typecheck, unit/component tests, Playwright, and Docker build.
+- Deploy workflow publishes Docker image and can trigger host deploy hook.
+- Health endpoint: `/healthz` returns status and build version.
+
+See [docs/deployment.md](docs/deployment.md).
+
+## Documentation index
+
+- [Testing](docs/testing.md)
+- [Bank sync](docs/bank-sync.md)
+- [Server API](docs/api.md)
+- [PWA](docs/pwa.md)
+- [Deployment](docs/deployment.md)
+- [ADRs](docs/adr/README.md)
+- [Firestore architecture](docs/firestore-architecture.md)
+- [Firestore services](docs/firestore-services.md)
+
+## Current limitations
+
+- Bank sync storage is currently in-memory in this branch and does not survive process restarts.
+- Shared budgeting collaboration and invitations are not implemented end-to-end yet.
+- Production readiness depends on secure Firebase Admin credential provisioning and Plaid webhook URL configuration.

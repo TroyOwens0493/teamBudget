@@ -982,6 +982,190 @@ h2 {
   text-decoration: none;
 }
 
+.bank-workspace {
+  margin-top: 0;
+}
+
+.bank-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.bank-connect-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bank-connect-button {
+  min-width: 170px;
+}
+
+.bank-inline-error {
+  margin: 0;
+}
+
+.bank-notice {
+  margin: 0;
+}
+
+.bank-section {
+  margin-top: 22px;
+}
+
+.bank-card-list {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.bank-connection-card {
+  border: 1px solid #e5ebe5;
+  border-radius: 12px;
+  background: #fff;
+  padding: 14px;
+}
+
+.bank-connection-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bank-connection-title {
+  margin: 0;
+  color: #2a4337;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+
+.bank-connection-sync-time {
+  margin: 0;
+  color: #76847a;
+  font-size: 12px;
+}
+
+.bank-connection-warning {
+  margin-top: 10px;
+  border-radius: 9px;
+  background: #fdf2d8;
+  color: #764e1d;
+  padding: 9px 10px;
+  font-size: 12px;
+}
+
+.bank-account-list {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.bank-account-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.bank-account-mask {
+  color: #849186;
+}
+
+.bank-account-balance {
+  font-variant-numeric: tabular-nums;
+}
+
+.bank-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.bank-card-button {
+  min-height: 34px;
+  border: 1px solid #d6e2d7;
+  border-radius: 8px;
+  background: #fff;
+  color: #2f7256;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 0 12px;
+}
+
+.bank-card-button:hover:not(:disabled) {
+  background: #eff5f0;
+}
+
+.bank-card-button-reconnect {
+  border-color: #dbb26e;
+  color: #765124;
+  background: #fff7ea;
+}
+
+.bank-transactions-wrap {
+  overflow-x: auto;
+}
+
+.bank-transactions-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 12px;
+}
+
+.bank-transactions-table thead {
+  border-bottom: 1px solid #e5ebe5;
+}
+
+.bank-transactions-table th,
+.bank-transactions-table td {
+  padding: 9px 10px 9px 0;
+  vertical-align: middle;
+}
+
+.bank-transactions-table th {
+  color: #4a6154;
+  font-weight: 650;
+}
+
+.bank-transaction-row {
+  border-bottom: 1px solid #f0f3f0;
+}
+
+.bank-date-cell {
+  white-space: nowrap;
+}
+
+.bank-pending-pill {
+  display: inline-block;
+  margin-left: 7px;
+  border-radius: 6px;
+  background: #fdf2d8;
+  color: #764e1d;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.bank-amount-column,
+.bank-amount-cell {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bank-amount-cell.is-income {
+  color: #2f7256;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1104,7 +1288,21 @@ h2 {
   }
 
   .save-button,
-  .dashboard-link-button {
+  .dashboard-link-button,
+  .bank-connect-button {
+    width: 100%;
+  }
+
+  .bank-connect-wrap {
+    width: 100%;
+  }
+
+  .bank-card-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .bank-card-button {
     width: 100%;
   }
 
