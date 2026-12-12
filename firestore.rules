@@ -100,8 +100,9 @@ service cloud.firestore {
     }
 
     function isBudgetGroupCreate(groupId) {
-      return request.resource.data.keys().hasOnly(["name", "ownerUid", "createdAt", "updatedAt"]) &&
+      return request.resource.data.keys().hasOnly(["name", "ownerUid", "kind", "createdAt", "updatedAt"]) &&
         isNonEmptyString(request.resource.data.name, 80) &&
+        (!("kind" in request.resource.data) || request.resource.data.kind in ["personal", "shared"]) &&
         request.resource.data.ownerUid == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
@@ -112,11 +113,12 @@ service cloud.firestore {
     }
 
     function isBudgetGroupUpdate() {
-      return request.resource.data.keys().hasOnly(["name", "ownerUid", "createdAt", "updatedAt"]) &&
+      return request.resource.data.keys().hasOnly(["name", "ownerUid", "kind", "createdAt", "updatedAt"]) &&
         isNonEmptyString(request.resource.data.name, 80) &&
         request.resource.data.ownerUid == resource.data.ownerUid &&
         request.resource.data.createdAt == resource.data.createdAt &&
-        request.resource.data.updatedAt == request.time;
+        request.resource.data.updatedAt == request.time &&
+        (!("kind" in request.resource.data) || !("kind" in resource.data) || request.resource.data.kind == resource.data.kind);
     }
 
     function isOwnerMemberBootstrap(groupId, uid) {
@@ -152,6 +154,7 @@ service cloud.firestore {
           "currencyCode",
           "notes",
           "createdByUid",
+          "revision",
           "createdAt",
           "updatedAt"
         ]) &&
@@ -161,6 +164,7 @@ service cloud.firestore {
         isCurrencyCode(request.resource.data.currencyCode) &&
         isOptionalString(request.resource.data.notes, 200) &&
         request.resource.data.createdByUid == request.auth.uid &&
+        (!("revision" in request.resource.data) || (request.resource.data.revision is int && request.resource.data.revision >= 1)) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
         canEditBudgetData(groupId);
@@ -173,6 +177,7 @@ service cloud.firestore {
           "currencyCode",
           "notes",
           "createdByUid",
+          "revision",
           "createdAt",
           "updatedAt"
         ]) &&
@@ -180,6 +185,7 @@ service cloud.firestore {
         request.resource.data.monthId == resource.data.monthId &&
         request.resource.data.createdByUid == resource.data.createdByUid &&
         request.resource.data.createdAt == resource.data.createdAt &&
+        (!("revision" in request.resource.data) || (request.resource.data.revision is int && request.resource.data.revision >= 1)) &&
         isMoneyCents(request.resource.data.totalIncomeCents) &&
         isCurrencyCode(request.resource.data.currencyCode) &&
         isOptionalString(request.resource.data.notes, 200) &&
@@ -188,25 +194,107 @@ service cloud.firestore {
     }
 
     function isCategoryCreate(groupId) {
-      return request.resource.data.keys().hasOnly(["name", "plannedAmountCents", "sortOrder", "createdAt", "updatedAt"]) &&
+      return request.resource.data.keys().hasOnly(["name", "plannedAmountCents", "sortOrder", "revision", "createdAt", "updatedAt"]) &&
         isNonEmptyString(request.resource.data.name, 80) &&
         isMoneyCents(request.resource.data.plannedAmountCents) &&
         request.resource.data.sortOrder is int &&
         request.resource.data.sortOrder >= 0 &&
+        (!("revision" in request.resource.data) || (request.resource.data.revision is int && request.resource.data.revision >= 1)) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
         canEditBudgetData(groupId);
     }
 
     function isCategoryUpdate(groupId) {
-      return request.resource.data.keys().hasOnly(["name", "plannedAmountCents", "sortOrder", "createdAt", "updatedAt"]) &&
+      return request.resource.data.keys().hasOnly(["name", "plannedAmountCents", "sortOrder", "revision", "createdAt", "updatedAt"]) &&
         isNonEmptyString(request.resource.data.name, 80) &&
         isMoneyCents(request.resource.data.plannedAmountCents) &&
         request.resource.data.sortOrder is int &&
         request.resource.data.sortOrder >= 0 &&
+        (!("revision" in request.resource.data) || (request.resource.data.revision is int && request.resource.data.revision >= 1)) &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
         canEditBudgetData(groupId);
+    }
+
+    function isInvitationCreate(groupId) {
+      return isSignedIn() &&
+        isGroupOwner(groupId) &&
+        get(groupPath(groupId)).data.kind == "shared" &&
+        request.resource.data.keys().hasOnly(["groupId", "groupName", "invitedEmail", "role", "status", "invitedByUid", "createdAt", "expiresAt", "acceptedAt"]) &&
+        request.resource.data.groupId == groupId &&
+        isEmail(request.resource.data.invitedEmail) &&
+        request.resource.data.role in ["editor", "viewer"] &&
+        request.resource.data.status == "pending" &&
+        request.resource.data.invitedByUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.expiresAt > request.time &&
+        request.resource.data.acceptedAt == null;
+    }
+
+    function isInvitationAccept() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        resource.data.status == "pending" &&
+        request.resource.data.status == "accepted" &&
+        request.resource.data.acceptedAt == request.time &&
+        request.resource.data.invitedEmail == request.auth.token.email &&
+        request.resource.data.expiresAt > request.time &&
+        request.resource.data.groupId == resource.data.groupId &&
+        request.resource.data.invitedEmail == resource.data.invitedEmail &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.invitedByUid == resource.data.invitedByUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.expiresAt == resource.data.expiresAt &&
+        getAfter(groupPath(resource.data.groupId)).data.kind == "shared";
+    }
+
+    function isInvitationRevoke() {
+      return isSignedIn() &&
+        resource.data.status == "pending" &&
+        request.resource.data.status == "revoked" &&
+        request.resource.data.acceptedAt == null &&
+        (request.resource.data.invitedByUid == request.auth.uid ||
+          isGroupOwner(resource.data.groupId) ||
+          (request.auth.token.email_verified == true && request.resource.data.invitedEmail == request.auth.token.email)) &&
+        request.resource.data.groupId == resource.data.groupId &&
+        request.resource.data.invitedEmail == resource.data.invitedEmail &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.invitedByUid == resource.data.invitedByUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.expiresAt == resource.data.expiresAt;
+    }
+
+    function isAcceptedMemberCreate(groupId, uid) {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        uid == request.auth.uid &&
+        !exists(userMemberPath(groupId, uid)) &&
+        get(groupPath(groupId)).data.kind == "shared" &&
+        request.resource.data.keys().hasOnly(["uid", "role", "joinedAt", "addedByUid", "invitationId", "displayName"]) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.role in ["editor", "viewer"] &&
+        request.resource.data.joinedAt == request.time &&
+        isString(request.resource.data.invitationId) &&
+        getAfter(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.status == "accepted" &&
+        getAfter(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.groupId == groupId &&
+        getAfter(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.invitedEmail == request.auth.token.email &&
+        getAfter(/databases/$(database)/documents/invitations/$(request.resource.data.invitationId)).data.role == request.resource.data.role &&
+        (!("displayName" in request.resource.data) || isNonEmptyString(request.resource.data.displayName, 80)) &&
+        getAfter(userMemberPath(groupId, uid)).data.uid == uid &&
+        getAfter(userMemberPath(groupId, uid)).data.role == request.resource.data.role;
+    }
+
+    function isAcceptedMembershipIndexCreate(uid, groupId) {
+      return isSelf(uid) &&
+        request.auth.token.email_verified == true &&
+        !exists(userGroupIndexPath(uid, groupId)) &&
+        get(groupPath(groupId)).data.kind == "shared" &&
+        request.resource.data.keys().hasOnly(["groupId", "role", "groupName", "createdAt", "updatedAt"]) &&
+        request.resource.data.groupId == groupId &&
+        request.resource.data.role in ["editor", "viewer"] &&
+        getAfter(userMemberPath(groupId, uid)).data.role == request.resource.data.role &&
+        getAfter(userMemberPath(groupId, uid)).data.invitationId is string;
     }
 
     match /users/{uid} {
@@ -217,8 +305,16 @@ service cloud.firestore {
 
       match /groupMemberships/{groupId} {
         allow get, list: if isSelf(uid);
-        allow create: if isSignedIn() && isOwnerMembershipIndexCreate(uid, groupId);
-        allow update, delete: if false;
+        allow create: if isSignedIn() && (isOwnerMembershipIndexCreate(uid, groupId) || isAcceptedMembershipIndexCreate(uid, groupId));
+        allow update: if isGroupOwner(groupId) &&
+          isSelf(uid) == false &&
+          request.resource.data.groupId == groupId &&
+          request.resource.data.role in ["editor", "viewer"] &&
+          request.resource.data.groupName == resource.data.groupName &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt == request.time;
+        allow delete: if (isSelf(uid) && resource.data.role in ["editor", "viewer"]) ||
+          (isGroupOwner(groupId) && resource.data.role in ["editor", "viewer"]);
       }
     }
 
@@ -230,8 +326,16 @@ service cloud.firestore {
 
       match /members/{uid} {
         allow get, list: if isGroupMember(groupId);
-        allow create: if isSignedIn() && isOwnerMemberBootstrap(groupId, uid);
-        allow update, delete: if false;
+        allow create: if isSignedIn() && (isOwnerMemberBootstrap(groupId, uid) || isAcceptedMemberCreate(groupId, uid));
+        allow update: if isGroupOwner(groupId) &&
+          uid != request.auth.uid &&
+          resource.data.role in ["editor", "viewer"] &&
+          request.resource.data.role in ["editor", "viewer"] &&
+          request.resource.data.uid == resource.data.uid &&
+          request.resource.data.joinedAt == resource.data.joinedAt &&
+          request.resource.data.addedByUid == resource.data.addedByUid;
+        allow delete: if (isSelf(uid) && resource.data.role in ["editor", "viewer"]) ||
+          (isGroupOwner(groupId) && resource.data.role in ["editor", "viewer"]);
       }
 
       match /budgets/{budgetId} {
@@ -250,7 +354,16 @@ service cloud.firestore {
     }
 
     match /invitations/{invitationId} {
-      allow read, write: if false;
+      allow get: if isSignedIn() &&
+        ((request.auth.token.email_verified == true && resource.data.invitedEmail == request.auth.token.email) ||
+          resource.data.invitedByUid == request.auth.uid ||
+          isGroupOwner(resource.data.groupId));
+      allow list: if isSignedIn() &&
+        ((request.auth.token.email_verified == true && resource.data.invitedEmail == request.auth.token.email) ||
+          resource.data.invitedByUid == request.auth.uid);
+      allow create: if isInvitationCreate(request.resource.data.groupId);
+      allow update: if isInvitationAccept() || isInvitationRevoke();
+      allow delete: if false;
     }
 
     match /{document=**} {

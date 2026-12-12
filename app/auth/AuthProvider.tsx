@@ -11,6 +11,8 @@ import {
   logoutCurrentUser,
   registerWithEmail,
   sendPasswordReset,
+  sendEmailVerificationLink,
+  reloadUser,
   type RegisterInput,
 } from "~/lib/auth.client";
 import { getFirebaseClientServices, isFirebaseClientAvailable } from "~/lib/firebase.client";
@@ -36,12 +38,15 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  sendVerificationEmail: () => Promise<void>;
+  refreshEmailVerification: () => Promise<boolean>;
 };
 
 type AuthenticatedUser = {
   uid: string;
   email: string | null;
   displayName: string | null;
+  emailVerified: boolean;
 };
 
 function toAuthenticatedUser(user: User | null): AuthenticatedUser | null {
@@ -53,6 +58,7 @@ function toAuthenticatedUser(user: User | null): AuthenticatedUser | null {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
+    emailVerified: user.emailVerified || false,
   };
 }
 
@@ -155,6 +161,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       resetPassword: async (email: string) => {
         await sendPasswordReset(email);
+      },
+      sendVerificationEmail: async () => {
+        await sendEmailVerificationLink();
+      },
+      refreshEmailVerification: async () => {
+        await reloadUser();
+        const { auth } = getFirebaseClientServices();
+        const refreshedUser = auth.currentUser;
+        if (!refreshedUser) {
+          return false;
+        }
+
+        const verified = refreshedUser.emailVerified;
+        setAuthTokenCookie(await refreshedUser.getIdToken(true));
+        setUser(toAuthenticatedUser(refreshedUser));
+        return verified;
       },
     }),
     [initializing, user]

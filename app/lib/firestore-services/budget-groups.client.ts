@@ -32,6 +32,7 @@ import {
 export type CreateBudgetGroupInput = {
   uid: string;
   name: string;
+  kind?: "personal" | "shared";
 };
 
 export type BudgetGroupSummary = {
@@ -78,9 +79,12 @@ export async function createBudgetGroup(input: CreateBudgetGroupInput): Promise<
     const indexRef = userGroupMembershipDocRef(db, input.uid, groupRef.id);
 
     const batch = writeBatch(db);
+    const kind = input.kind ?? "shared";
+
     batch.set(groupDocRef, {
       name: input.name.trim(),
       ownerUid: input.uid,
+      kind,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -196,8 +200,15 @@ export async function updateBudgetGroupName(groupId: string, name: string): Prom
 
   try {
     const { db } = getFirebaseClientServices();
+    const existing = await getDoc(budgetGroupDocRef(db, groupId));
+    if (!existing.exists()) {
+      throwInvalidInput("Budget group was not found.");
+    }
+
+    const existingKind = parseBudgetGroupDoc(existing.data()).kind;
     await updateDoc(budgetGroupDocRef(db, groupId), {
       name: name.trim(),
+      ...(existingKind ? { kind: existingKind } : {}),
       updatedAt: serverTimestamp(),
     });
   } catch (error: unknown) {

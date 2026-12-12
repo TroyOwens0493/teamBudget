@@ -43,8 +43,13 @@ async function ensureUserGroupId(uid: string): Promise<string> {
   }
 
   const groups = await listMyBudgetGroups(uid);
-  if (groups.length > 0) {
-    const groupId = groups[0].group.groupId;
+  const personal = groups.find(({ group }) =>
+    group.kind === "personal" ||
+    (group.kind === undefined && group.ownerUid === uid && group.name === "My Budget")
+  );
+
+  if (personal) {
+    const groupId = personal.group.groupId;
     userGroupCache.set(uid, groupId);
     return groupId;
   }
@@ -52,6 +57,7 @@ async function ensureUserGroupId(uid: string): Promise<string> {
   const createdGroup = await createBudgetGroup({
     uid,
     name: "My Budget",
+    kind: "personal",
   });
   userGroupCache.set(uid, createdGroup.groupId);
   return createdGroup.groupId;

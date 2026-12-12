@@ -150,3 +150,17 @@ See [docs/deployment.md](docs/deployment.md).
 - Bank sync storage is currently in-memory in this branch and does not survive process restarts.
 - Shared budgeting collaboration and invitations are not implemented end-to-end yet.
 - Production readiness depends on secure Firebase Admin credential provisioning and Plaid webhook URL configuration.
+
+## Shared budgeting implementation status
+
+Shared budgeting is implemented for group creation, invitations, accept/decline/revoke flows, member role management, shared monthly budgets, category management, and revision conflict detection. Owner transfer and group deletion are not implemented yet.
+
+### Shared budgets
+- Create shared budget groups from the protected `/shared` route.
+- Invite registered users by email to an editor or viewer role.
+- Accept or decline invitations and revoke pending outgoing invitations.
+- View group members, update editor/viewer roles, and remove or leave permitted memberships.
+- Share the existing monthly income, category, MonthPicker, allocation, and utilization budgeting experience.
+- Shared saves use a monthly budget revision to detect concurrent edit conflicts and avoid silent overwrites.
+
+Shared invitations do not expose a public user email directory. An invitation is readable and accepted only by the matching authenticated email address or by the owner/inviter according to the rules.

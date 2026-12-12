@@ -6,6 +6,9 @@ export type MemberRole = (typeof MEMBER_ROLES)[number];
 export const INVITATION_STATUSES = ["pending", "accepted", "revoked", "expired"] as const;
 export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
 
+export const BUDGET_GROUP_KINDS = ["personal", "shared"] as const;
+export type BudgetGroupKind = (typeof BUDGET_GROUP_KINDS)[number];
+
 export type UserProfileDoc = {
   displayName: string;
   email: string | null;
@@ -20,6 +23,7 @@ export type UserProfile = UserProfileDoc & {
 export type BudgetGroupDoc = {
   name: string;
   ownerUid: string;
+  kind?: BudgetGroupKind;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 };
@@ -33,6 +37,8 @@ export type BudgetMemberDoc = {
   role: MemberRole;
   joinedAt: Timestamp;
   addedByUid: string;
+  invitationId?: string;
+  displayName?: string;
 };
 
 export type BudgetMember = BudgetMemberDoc;
@@ -43,6 +49,7 @@ export type MonthlyBudgetDoc = {
   currencyCode: string;
   notes: string | null;
   createdByUid: string;
+  revision?: number;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 };
@@ -53,6 +60,7 @@ export type BudgetCategoryDoc = {
   name: string;
   plannedAmountCents: number;
   sortOrder: number;
+  revision?: number;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 };
@@ -63,6 +71,7 @@ export type BudgetCategory = BudgetCategoryDoc & {
 
 export type BudgetInvitationDoc = {
   groupId: string;
+  groupName?: string;
   invitedEmail: string;
   role: MemberRole;
   status: InvitationStatus;
@@ -99,6 +108,7 @@ export type UserProfileUpdateInput = {
 
 export type BudgetGroupCreateInput = {
   name: string;
+  kind?: BudgetGroupKind;
 };
 
 export type MonthlyBudgetCreateInput = {
@@ -140,6 +150,10 @@ export type UserGroupIndexCreateInput = {
   groupId: string;
   role: MemberRole;
   groupName: string;
+};
+
+export type UpdateBudgetMemberInput = {
+  role: "editor" | "viewer";
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -210,6 +224,7 @@ export function parseBudgetGroupDoc(data: unknown): BudgetGroupDoc {
     (candidate) =>
       isNonEmptyString(candidate.name) &&
       isNonEmptyString(candidate.ownerUid) &&
+      (candidate.kind === undefined || candidate.kind === "personal" || candidate.kind === "shared") &&
       isTimestampValue(candidate.createdAt) &&
       isTimestampValue(candidate.updatedAt),
     "budget group"
@@ -225,7 +240,9 @@ export function parseBudgetMemberDoc(data: unknown): BudgetMemberDoc {
       isNonEmptyString(candidate.uid) &&
       isMemberRole(candidate.role) &&
       isTimestampValue(candidate.joinedAt) &&
-      isNonEmptyString(candidate.addedByUid),
+      isNonEmptyString(candidate.addedByUid) &&
+      (candidate.invitationId === undefined || isNonEmptyString(candidate.invitationId)) &&
+      (candidate.displayName === undefined || isString(candidate.displayName)),
     "budget member"
   );
 
@@ -241,6 +258,7 @@ export function parseMonthlyBudgetDoc(data: unknown): MonthlyBudgetDoc {
       isCurrencyCode(candidate.currencyCode) &&
       (candidate.notes === null || isString(candidate.notes)) &&
       isNonEmptyString(candidate.createdByUid) &&
+      (candidate.revision === undefined || isPositiveInteger(candidate.revision)) &&
       isTimestampValue(candidate.createdAt) &&
       isTimestampValue(candidate.updatedAt),
     "monthly budget"
@@ -256,6 +274,7 @@ export function parseBudgetCategoryDoc(data: unknown): BudgetCategoryDoc {
       isNonEmptyString(candidate.name) &&
       isPositiveInteger(candidate.plannedAmountCents) &&
       isPositiveInteger(candidate.sortOrder) &&
+      (candidate.revision === undefined || isPositiveInteger(candidate.revision)) &&
       isTimestampValue(candidate.createdAt) &&
       isTimestampValue(candidate.updatedAt),
     "budget category"
@@ -269,6 +288,7 @@ export function parseBudgetInvitationDoc(data: unknown): BudgetInvitationDoc {
     data,
     (candidate) =>
       isNonEmptyString(candidate.groupId) &&
+      (candidate.groupName === undefined || (isString(candidate.groupName) && candidate.groupName.trim().length > 0)) &&
       isNonEmptyString(candidate.invitedEmail) &&
       isMemberRole(candidate.role) &&
       isInvitationStatus(candidate.status) &&

@@ -10,6 +10,7 @@ const routes: RouteConfig = [
 	route("api/plaid/link-token", "routes/api.plaid.link-token.ts"),
 	route("api/plaid/webhook", "routes/api.plaid.webhook.ts"),
 	route("healthz", "routes/healthz.ts"),
+	route("shared", "routes/shared.tsx"),
 ];
 
 if (import.meta.env.DEV) {

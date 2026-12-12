@@ -8,9 +8,8 @@ const PRIMARY_NAV_ITEMS = [
   { to: "/", label: "Monthly Budget" },
   { to: "/bank", label: "Bank Sync" },
   { to: "/dashboard", label: "Account" },
+  { to: "/shared", label: "Shared Budgets" },
 ] as const;
-
-const UPCOMING_ITEMS = ["Shared Budgets"] as const;
 
 export function AuthenticatedHeader() {
   const { user, logout } = useAuth();
@@ -64,12 +63,6 @@ export function AuthenticatedHeader() {
           >
             {item.label}
           </NavLink>
-        ))}
-
-        {UPCOMING_ITEMS.map((label) => (
-          <span key={label} className="auth-nav-link upcoming" aria-label={`${label} coming soon`}>
-            {label}
-          </span>
         ))}
       </nav>
 

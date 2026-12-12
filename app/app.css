@@ -1180,6 +1180,10 @@ h2 {
   .budget-layout {
     grid-template-columns: 1fr;
   }
+
+  .shared-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 700px) {
@@ -1318,13 +1322,30 @@ h2 {
 
   .auth-card {
     padding: 19px 16px;
-   }
- 
-   .page-footer {
-     flex-direction: column;
-     gap: 6px;
-   }
- }
+  }
+
+  .page-footer {
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .shared-sidebar,
+  .shared-workspace {
+    padding: 15px;
+  }
+
+  .shared-invite-form {
+    grid-template-columns: 1fr;
+  }
+
+  .shared-member-row {
+    grid-template-columns: 1fr;
+  }
+
+  .shared-member-row > .shared-group-role {
+    justify-self: start;
+  }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   button,
@@ -1336,4 +1357,199 @@ h2 {
       box-shadow 120ms ease,
       color 120ms ease;
   }
+}
+
+.shared-grid {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.shared-sidebar,
+.shared-workspace {
+  border: 1px solid #e5ebe5;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 5px 20px rgb(25 55 38 / 3%);
+  padding: 20px;
+}
+
+.shared-section-heading {
+  margin-bottom: 14px;
+}
+
+.shared-group-list,
+.shared-invitations {
+  display: grid;
+  gap: 8px;
+}
+
+.shared-group-card {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid #e5ebe5;
+  border-radius: 10px;
+  background: #fff;
+  color: #365244;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.shared-group-card.is-selected {
+  border-color: #69a380;
+  background: #edf5ef;
+}
+
+.shared-group-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 680;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-group-role {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: #edf2ee;
+  color: #5d7165;
+  padding: 3px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.shared-create-form,
+.shared-invite-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.shared-create-form label,
+.shared-invite-form label {
+  color: #6d7d72;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.shared-create-form input,
+.shared-invite-form input,
+.shared-invite-form select,
+.shared-member-row select {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid #dfe7df;
+  border-radius: 9px;
+  background: #fff;
+  color: #294438;
+  padding: 0 11px;
+  outline: none;
+}
+
+.shared-create-form .save-button {
+  width: 100%;
+}
+
+.shared-invite-form {
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  align-items: center;
+}
+
+.shared-invitations {
+  margin-top: 18px;
+}
+
+.shared-invite-card {
+  display: grid;
+  gap: 8px;
+  border: 1px solid #e5ebe5;
+  border-radius: 10px;
+  padding: 10px;
+  color: #52675b;
+  font-size: 12px;
+}
+
+.shared-inline-actions {
+  display: flex;
+  gap: 7px;
+}
+
+.shared-budget-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.shared-members {
+  display: grid;
+  gap: 7px;
+  margin: 16px 0;
+  border-top: 1px solid #edf0ec;
+  border-bottom: 1px solid #edf0ec;
+  padding: 14px 0;
+}
+
+.shared-member-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 34px;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  color: #52675b;
+  font-size: 12px;
+}
+
+.shared-member-row > .shared-group-role {
+  justify-self: end;
+}
+
+.verification-notice,
+.verification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.verification-notice {
+  justify-content: space-between;
+  background: #edf5ef;
+  color: #355746;
+}
+
+@media (max-width: 700px) {
+  .shared-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shared-budget-heading,
+  .verification-notice {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .verification-actions {
+    width: 100%;
+  }
+
+  .verification-actions .month-control-button {
+    flex: 1;
+  }
+}
+
+.shared-summary,
+.shared-budget-layout {
+  margin-top: 16px;
+}
+
+.shared-leave-button {
+  margin-top: 16px;
 }

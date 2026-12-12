@@ -23,3 +23,9 @@ test("the health check reports ok", async ({ request }) => {
   expect(response.ok()).toBe(true);
   expect(await response.json()).toMatchObject({ status: "ok" });
 });
+
+test("shared budgets route requires authentication", async ({ page }) => {
+  await page.goto("/shared");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("heading", { name: "Log in" })).toBeVisible();
+});
