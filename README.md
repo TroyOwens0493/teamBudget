@@ -1,51 +1,67 @@
 # Team Budget
 
-Team Budget is a web app for monthly zero-based budgeting. Users enter their planned income, create their own categories, and assign every dollar to a category. The final project is due December 15, 2026.
+Team Budget is a React Router v7 + TypeScript web application for authenticated monthly budgeting with Firebase and optional Plaid bank synchronization.
 
-## Project requirements
+The app keeps the existing Firebase-authenticated budgeting experience and adds:
+- optional bank connection and transaction sync (Plaid)
+- installable PWA support
+- CI/CD, Docker, and deployment automation
 
-- Let users enter the total income they expect for a month.
-- Let users create their own budget categories and set an amount for each category.
-- Show the difference between planned income and the total assigned to categories. A positive balance means there is money left to assign. A negative balance means the plan is over budget. The budget is balanced when the difference is zero.
-- Save each monthly budget so users can open it again.
+## Core features
 
-## Technical plan
+### Budgeting and account flows
+- Firebase email/password authentication (register, login, reset password, logout)
+- Protected routes and authenticated header/navigation
+- Monthly budget planning with:
+  - income entry
+  - category create/edit/delete
+  - assigned and remaining totals
+  - month-to-month navigation with custom MonthPicker
+  - unsaved-change protection when switching months
+- Firestore-backed persistence for budget data
+- Dashboard and budget analytics panels (allocation and trend views)
 
-- Use React Router v7 in Framework Mode for the frontend and backend. The starter includes TypeScript, Vite, Tailwind CSS, and server-side rendering.
-- Use Firebase for budget storage. Cloud Firestore is the starting choice. The team can consider a relational option if the data model calls for it.
+### Bank sync (optional)
+- Plaid Link connection and reconnection flows
+- Connected bank account cards and transaction list
+- Manual sync controls
+- Plaid webhook verification
+- Sandbox simulation controls for reconnect testing
 
-The first version focuses on planning a monthly budget. Bank transaction imports and recurring bill calculations by payday are ideas for later. Offline PWA support and WebSockets were discussed as optional course features. The team still needs to confirm the course rubric and divide the work.
+When Plaid is not configured, budgeting still works and bank sync shows an unconfigured state.
 
-## Local development
+### PWA
+- Web app manifest and installable metadata
+- Service worker registration in production builds
+- Offline fallback page
+- Cache policy that avoids caching private API or personalized page data
 
-Use Node.js 24 and npm. Install dependencies and start the development server.
+## Local setup
+
+Prerequisites:
+- Node.js 24+
+- npm
+
+Install:
 
 ```bash
 npm ci
+cp .env.example .env
+```
+
+Start development server:
+
+```bash
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The starter displays the default React Router welcome page and runs without Firebase credentials.
+Open [http://localhost:5173](http://localhost:5173).
 
-To check types, build the app, and run the production build locally, use these commands.
+## Required environment variables
 
-```bash
-npm run typecheck
-npm run build
-npm start
-```
+See [.env.example](.env.example) for placeholders.
 
-## Firebase setup (Spark plan)
-
-This project uses the Firebase JavaScript client SDK for Authentication and Cloud Firestore on the free Spark plan.
-
-### 1) Configure local environment variables
-
-1. Copy `.env.example` to `.env.local`.
-2. Fill in the Firebase Web App values from the Firebase Console.
-
-Required keys:
-
+### Firebase client (required for auth + budget data)
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN`
 - `VITE_FIREBASE_PROJECT_ID`
@@ -53,161 +69,105 @@ Required keys:
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
 
-`.env.local` is gitignored to keep credentials out of source control.
+### Build-time Firebase client variables (required for Docker/browser builds)
+- `VITE_FIREBASE_API_KEY`
 
-### 2) Firebase client module
+### Firebase Admin (required for server-side bank endpoint auth)
+Use one of these:
+- `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`
+- `FIREBASE_SERVICE_ACCOUNT_JSON`
 
-Firebase is initialized in `app/lib/firebase.client.ts`.
+### Plaid (optional)
+- `PLAID_CLIENT_ID`
+- `PLAID_SECRET`
+- `PLAID_ENV` (`sandbox` or `production`)
+- `PLAID_COUNTRY_CODES` (optional, defaults to `US`)
+- `PLAID_WEBHOOK_URL` (optional but recommended for deployed environments)
+- `APP_ORIGIN` (public HTTPS origin used for CSRF validation)
 
-- It reuses an existing Firebase app instance when available.
-- It prevents duplicate initialization.
-- It exposes `auth` and `db` from a single reusable function.
-- It guards against server-side execution so it is safe with React Router SSR.
+## Firebase and security notes
 
-### 3) Use in browser code only
+- Firebase client SDK is initialized in browser-only code.
+- Firestore rules remain deny-by-default and are validated with emulator tests.
+- Server-side bank endpoints do not trust user IDs from client form data.
+- Server verifies Firebase identity tokens before allowing bank API access.
+- Plaid secrets and access tokens remain server-side.
 
-Use the Firebase client module from client-side code paths (for example, in React effects, event handlers, or browser-only modules):
+## Plaid sandbox setup
 
-```ts
-import { getFirebaseClientServices } from "~/lib/firebase.client";
+For local testing, use Plaid sandbox keys and `PLAID_ENV=sandbox`.
 
-const { auth, db } = getFirebaseClientServices();
-```
+Typical sandbox credentials in Plaid Link:
+- username: `user_good`
+- password: `pass_good`
 
-Do not call this from server-only code.
+Do not connect real financial accounts in local/dev test runs.
 
-## Authentication architecture (Phase 2)
+## Testing and verification
 
-Authentication is implemented with Firebase Authentication and client-side route guards for UX.
-
-- `app/auth/AuthProvider.tsx`
-	- Initializes Firebase Auth in the browser only.
-	- Sets local persistence for session continuity across refreshes.
-	- Subscribes to `onAuthStateChanged` and cleans up listener on unmount.
-	- Exposes `register`, `login`, `logout`, and `resetPassword` methods through context.
-- `app/lib/auth.client.ts`
-	- Encapsulates Firebase auth operations.
-	- Updates user display name after registration via `updateProfile`.
-- `app/components/auth/RouteGuards.tsx`
-	- `ProtectedRouteGate` redirects unauthenticated users to `/login`.
-	- `PublicOnlyRouteGate` redirects authenticated users away from `/login`, `/register`, and `/forgot-password`.
-	- Both gates use an initialization loading state to prevent protected-content flashes before auth resolves.
-
-### Using AuthProvider and useAuth
-
-`AuthProvider` is mounted in `app/root.tsx`, so route modules can call `useAuth()` directly.
-
-Example:
-
-```tsx
-import { useAuth } from "~/auth/AuthProvider";
-
-export default function Example() {
-	const { user, login, logout, register, resetPassword, initializing } = useAuth();
-
-	if (initializing) {
-		return <p>Loading...</p>;
-	}
-
-	return <p>{user ? "Signed in" : "Signed out"}</p>;
-}
-```
-
-## Authentication routes
-
-- `/login`
-- `/register`
-- `/forgot-password`
-- `/dashboard` (temporary protected route)
-
-## Manual authentication test checklist
-
-1. Registration
-	 - Open `/register`.
-	 - Validate required fields and password rules.
-	 - Submit valid values.
-	 - Confirm account creation and redirect away from public auth pages.
-
-2. Login
-	 - Open `/login`.
-	 - Test invalid credentials and verify friendly error output.
-	 - Submit valid credentials and confirm redirect to `/dashboard`.
-
-3. Logout
-	 - From `/dashboard`, click **Log out**.
-	 - Confirm redirect to `/login` and no protected dashboard content is shown.
-
-4. Password reset
-	 - Open `/forgot-password`.
-	 - Submit an email.
-	 - Confirm generic response message: "If an account exists for that email, a password reset link has been sent."
-
-5. Protected route behavior
-	 - While logged out, navigate directly to `/dashboard`; verify redirect to `/login`.
-	 - While logged in, navigate to `/login` or `/register`; verify redirect to `/dashboard`.
-	 - Refresh on `/dashboard`; verify auth state persists and content does not flash while auth initializes.
-
-## Firestore architecture and security (Phase 3)
-
-Phase 3 adds typed Firestore models, typed reference helpers, idempotent user profile initialization, and version-controlled Firestore security rules.
-
-- Architecture document: `docs/firestore-architecture.md`
-- Firestore rules file: `firestore.rules`
-
-### Profile initialization behavior
-
-- Each authenticated user maps to `users/{uid}` where `uid` is the Firebase Auth UID.
-- Newly registered users get a Firestore user profile during registration flow.
-- Existing authenticated users from before Phase 3 get a profile created on next auth-state initialization if one does not already exist.
-- Profile creation is idempotent and does not overwrite existing profile data on each login.
-
-### Local rules testing guidance
-
-Before deploying rules, validate them with the Firebase Emulator Suite.
-
-Recommended checks are documented in the security rules testing matrix inside `docs/firestore-architecture.md`.
-
-Rules are intentionally conservative in this phase:
-
-- Deny-by-default access model.
-- Invitations are fully denied until secure acceptance workflow is implemented in Phase 5.
-
-### Emulator rules test command (isolated)
-
-Security rules tests run with an isolated demo project ID so they cannot touch live Firebase data:
+Run the full suite:
 
 ```bash
+npm test
+npm run test:money
 npm run rules:test
+npm run typecheck
+npm run build
 ```
 
-This command uses:
+E2E (Playwright):
 
-- `firebase.emulators.phase3.json`
-- project ID `demo-team-budget-security`
-- isolated test harness in `tools/firestore-rules-tests/`
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
 
-## Firestore CRUD services (Phase 4)
+## PWA behavior
 
-Phase 4 adds reusable browser-only Firestore service modules for budget groups, monthly budgets, categories, and profiles.
+- Static assets and public install files are cached.
+- API responses, route data payloads, and personalized pages are never cached.
+- Logout clears runtime caches and registered user-data cleanup hooks.
 
-- Service entrypoint: `app/lib/firestore-services/index.ts`
-- Architecture and security details: `docs/firestore-architecture.md`
-- Service API details and teammate handoff notes: `docs/firestore-services.md`
+See [docs/pwa.md](docs/pwa.md).
 
-### Group discovery strategy
+## CI/CD and deployment
 
-- Group discovery uses a user-scoped index at `users/{uid}/groupMemberships/{groupId}`.
-- Index reads are self-only.
-- Index writes are restricted to atomic owner bootstrap creation alongside:
-	- `budgetGroups/{groupId}`
-	- `budgetGroups/{groupId}/members/{uid}`
+- CI workflow runs typecheck, unit/component tests, Playwright, and Docker build.
+- Deploy workflow publishes Docker image and can trigger host deploy hook.
+- Health endpoint: `/healthz` returns status and build version.
 
-Authorization remains authoritative on membership documents under each group.
+See [docs/deployment.md](docs/deployment.md).
 
-### Development-only Firestore test route
+## Documentation index
 
-A dev-only route is available to manually test CRUD flows:
+- [Testing](docs/testing.md)
+- [Bank sync](docs/bank-sync.md)
+- [Server API](docs/api.md)
+- [PWA](docs/pwa.md)
+- [Deployment](docs/deployment.md)
+- [ADRs](docs/adr/README.md)
+- [Firestore architecture](docs/firestore-architecture.md)
+- [Firestore services](docs/firestore-services.md)
 
-- `/dev/firestore-test`
+## Current limitations
 
-This route is registered only when running in development mode.
+- Bank Sync is restricted to Plaid Sandbox and is not intended for real financial accounts.
+- Owner transfer and group deletion are not implemented; owners cannot leave a group without another owner.
+- Plaid webhooks are optional and require a public HTTPS URL.
+- Bearer ID-token fallback is limited to development/E2E use and is not enabled for production.
+- The current dependency audit reports seven moderate Firebase Admin transitive `uuid` vulnerabilities; upgrading Firebase Admin is a potential breaking major change.
+- Four credential-dependent Playwright Plaid Sandbox tests are skipped unless Plaid and E2E Firebase credentials are configured.
+
+## Shared budgeting implementation status
+
+Shared budgeting is implemented for group creation, invitations, accept/decline/revoke flows, member role management, shared monthly budgets, category management, and revision conflict detection. Owner transfer and group deletion are not implemented yet.
+
+### Shared budgets
+- Create shared budget groups from the protected `/shared` route.
+- Invite registered users by email to an editor or viewer role.
+- Accept or decline invitations and revoke pending outgoing invitations.
+- View group members, update editor/viewer roles, and remove or leave permitted memberships.
+- Share the existing monthly income, category, MonthPicker, allocation, and utilization budgeting experience.
+- Shared saves use a monthly budget revision to detect concurrent edit conflicts and avoid silent overwrites.
+
+Shared invitations do not expose a public user email directory. An invitation is readable and accepted only by the matching authenticated email address or by the owner/inviter according to the rules.

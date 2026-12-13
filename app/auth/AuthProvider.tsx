@@ -1,20 +1,20 @@
 import {
-  browserLocalPersistence,
-  onAuthStateChanged,
-  setPersistence,
-  type User,
-} from "firebase/auth";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-
-import {
+  createServerSession,
+  logoutServerSession,
   loginWithEmail,
-  logoutCurrentUser,
   registerWithEmail,
   sendPasswordReset,
+  sendEmailVerificationLink,
+  reloadUser,
+  logoutCurrentUser,
   type RegisterInput,
 } from "~/lib/auth.client";
+import { browserLocalPersistence, onIdTokenChanged, setPersistence, type User } from "firebase/auth";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+
 import { getFirebaseClientServices, isFirebaseClientAvailable } from "~/lib/firebase.client";
 import { ensureUserProfileForAuthUser } from "~/lib/user-profile.client";
+import { clearCachedUserData } from "~/pwa/clear-user-data";
 
 type AuthContextValue = {
   user: AuthenticatedUser | null;
@@ -23,12 +23,15 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
+  sendVerificationEmail: () => Promise<void>;
+  refreshEmailVerification: () => Promise<boolean>;
 };
 
 type AuthenticatedUser = {
   uid: string;
   email: string | null;
   displayName: string | null;
+  emailVerified: boolean;
 };
 
 function toAuthenticatedUser(user: User | null): AuthenticatedUser | null {
@@ -40,6 +43,7 @@ function toAuthenticatedUser(user: User | null): AuthenticatedUser | null {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
+    emailVerified: user.emailVerified || false,
   };
 }
 
@@ -64,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         await setPersistence(auth, browserLocalPersistence);
 
-        unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+        unsubscribe = onIdTokenChanged(auth, async (nextUser) => {
           if (!isMounted) {
             return;
           }
@@ -76,6 +80,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (nextUser) {
             void ensureUserProfileForAuthUser(nextUser).catch((error: unknown) => {
               console.error("Failed to initialize user profile", error);
+            });
+
+            void createServerSession(nextUser.getIdToken ? await nextUser.getIdToken(true) : "").catch((error: unknown) => {
+              console.error("Could not establish the server session", error);
             });
           }
 
@@ -116,6 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             console.error("Failed to initialize user profile", error);
           }
 
+          await createServerSession(await credential.user.getIdToken(true));
           setUser(toAuthenticatedUser(credential.user));
           setInitializing(false);
         } finally {
@@ -123,13 +132,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       },
       login: async (email: string, password: string) => {
-        await loginWithEmail(email, password);
+        const credential = await loginWithEmail(email, password);
+        await createServerSession(await credential.user.getIdToken(true));
       },
       logout: async () => {
-        await logoutCurrentUser();
+        try {
+          await logoutServerSession();
+        } finally {
+          await clearCachedUserData().catch((error: unknown) => {
+            console.warn("Could not clear cached user data on logout", error);
+          });
+          await logoutCurrentUser();
+        }
       },
       resetPassword: async (email: string) => {
         await sendPasswordReset(email);
+      },
+      sendVerificationEmail: async () => {
+        await sendEmailVerificationLink();
+      },
+      refreshEmailVerification: async () => {
+        await reloadUser();
+        const { auth } = getFirebaseClientServices();
+        const refreshedUser = auth.currentUser;
+        if (!refreshedUser) {
+          return false;
+        }
+
+        const verified = refreshedUser.emailVerified;
+        await createServerSession(await refreshedUser.getIdToken(true));
+        setUser(toAuthenticatedUser(refreshedUser));
+        return verified;
       },
     }),
     [initializing, user]

@@ -7,7 +7,6 @@ import {
   serverTimestamp,
   updateDoc,
   writeBatch,
-  type QueryDocumentSnapshot,
 } from "firebase/firestore";
 
 import { toDatabaseServiceError, throwInvalidInput, type DatabaseServiceError } from "~/lib/firestore-errors";
@@ -32,6 +31,7 @@ import {
 export type CreateBudgetGroupInput = {
   uid: string;
   name: string;
+  kind?: "personal" | "shared";
 };
 
 export type BudgetGroupSummary = {
@@ -56,14 +56,6 @@ function assertGroupName(name: string): void {
   }
 }
 
-function mapGroupSnapshot(snapshot: QueryDocumentSnapshot): BudgetGroup {
-  const parsed = parseBudgetGroupDoc(snapshot.data());
-  return {
-    groupId: snapshot.id,
-    ...parsed,
-  };
-}
-
 export async function createBudgetGroup(input: CreateBudgetGroupInput): Promise<BudgetGroup> {
   assertClient();
   assertGroupName(input.name);
@@ -78,9 +70,12 @@ export async function createBudgetGroup(input: CreateBudgetGroupInput): Promise<
     const indexRef = userGroupMembershipDocRef(db, input.uid, groupRef.id);
 
     const batch = writeBatch(db);
+    const kind = input.kind ?? "shared";
+
     batch.set(groupDocRef, {
       name: input.name.trim(),
       ownerUid: input.uid,
+      kind,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -196,8 +191,15 @@ export async function updateBudgetGroupName(groupId: string, name: string): Prom
 
   try {
     const { db } = getFirebaseClientServices();
+    const existing = await getDoc(budgetGroupDocRef(db, groupId));
+    if (!existing.exists()) {
+      throwInvalidInput("Budget group was not found.");
+    }
+
+    const existingKind = parseBudgetGroupDoc(existing.data()).kind;
     await updateDoc(budgetGroupDocRef(db, groupId), {
       name: name.trim(),
+      ...(existingKind ? { kind: existingKind } : {}),
       updatedAt: serverTimestamp(),
     });
   } catch (error: unknown) {
@@ -205,6 +207,28 @@ export async function updateBudgetGroupName(groupId: string, name: string): Prom
   }
 }
 
-export function isPermissionDenied(error: unknown): error is DatabaseServiceError {
-  return error instanceof Error && "code" in error && (error as { code?: string }).code === "permission-denied";
+export async function deleteBudgetGroup(groupId: string): Promise<void> {
+  assertClient();
+  assertGroupId(groupId);
+
+  try {
+    const { db } = getFirebaseClientServices();
+    const batch = writeBatch(db);
+    const groupRef = budgetGroupDocRef(db, groupId);
+
+    const memberSnapshot = await getDocs(query(collection(groupRef, "members")));
+    for (const member of memberSnapshot.docs) {
+      batch.delete(member.ref);
+    }
+
+    const budgetSnapshot = await getDocs(query(collection(groupRef, "budgets")));
+    for (const budget of budgetSnapshot.docs) {
+      batch.delete(budget.ref);
+    }
+
+    batch.delete(groupRef);
+    await batch.commit();
+  } catch (error: unknown) {
+    throw toDatabaseServiceError(error, "Could not delete budget group.");
+  }
 }

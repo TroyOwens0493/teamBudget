@@ -5,7 +5,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   "auth/invalid-email": "Please enter a valid email address.",
   "auth/invalid-credential": "Invalid email or password.",
   "auth/user-disabled": "This account has been disabled.",
-  "auth/too-many-requests": "Too many attempts. Please try again later.",
+  "auth/too-many-requests": "Please wait before requesting another verification email.",
   "auth/weak-password": "Password is too weak. Use at least 8 characters.",
   "auth/network-request-failed": "Network error. Please check your connection and try again.",
 };

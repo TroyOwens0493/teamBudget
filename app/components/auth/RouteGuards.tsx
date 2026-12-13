@@ -46,7 +46,7 @@ export function PublicOnlyRouteGate({ children }: { children: React.ReactNode })
   }
 
   if (user) {
-    return <Navigate to={getRedirectTarget(location.search, "/dashboard")} replace />;
+    return <Navigate to={getRedirectTarget(location.search, "/")} replace />;
   }
 
   return <>{children}</>;
