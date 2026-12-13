@@ -4,6 +4,7 @@ import type { PlaidLinkOptionsWithLinkToken } from "react-plaid-link";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConnectBankButton } from "./ConnectBankButton";
+import { clearCsrfToken } from "~/lib/csrf.client";
 
 const plaid = vi.hoisted(() => ({
   open: vi.fn(),
@@ -18,13 +19,22 @@ vi.mock("react-plaid-link", () => ({
 }));
 
 beforeEach(() => {
-  plaid.open.mockReset();
-  plaid.lastOptions = null;
+  clearCsrfToken();
 });
+
+function bankFetchMock(linkResponse: (input: RequestInfo | URL) => Response | Promise<Response>) {
+  return vi.fn(async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === "/api/auth/csrf") {
+      return Response.json({ csrfToken: "test-csrf-token" });
+    }
+    return linkResponse(input);
+  });
+}
 
 describe("ConnectBankButton", () => {
   it("gets a Link token when clicked and opens Plaid Link", async () => {
-    const fetchMock = vi.fn(async () => Response.json({ linkToken: "link-sandbox-1" }));
+    const fetchMock = bankFetchMock(async () => Response.json({ linkToken: "link-sandbox-1" }));
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     render(<ConnectBankButton onSuccess={vi.fn()}>Connect a bank</ConnectBankButton>);
@@ -40,7 +50,7 @@ describe("ConnectBankButton", () => {
   });
 
   it("asks for an update-mode token when reconnecting a bank", async () => {
-    const fetchMock = vi.fn(async () => Response.json({ linkToken: "link-update" }));
+    const fetchMock = bankFetchMock(vi.fn(async () => Response.json({ linkToken: "link-update" })));
     vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     render(
@@ -59,7 +69,7 @@ describe("ConnectBankButton", () => {
   });
 
   it("passes the public token to onSuccess", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ linkToken: "link-1" })));
+    vi.stubGlobal("fetch", bankFetchMock(async () => Response.json({ linkToken: "link-1" })));
     const onSuccess = vi.fn();
     const user = userEvent.setup();
     render(<ConnectBankButton onSuccess={onSuccess}>Connect</ConnectBankButton>);
@@ -79,7 +89,7 @@ describe("ConnectBankButton", () => {
   it("shows the server's error when it cannot create a token", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
+      bankFetchMock(async () =>
         Response.json({ error: "Bank sync is not set up on this server." }, { status: 503 }),
       ),
     );

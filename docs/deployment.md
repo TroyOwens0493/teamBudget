@@ -51,12 +51,15 @@ These steps need accounts and repository admin access, so a person must do them.
 
 | Name | Required | Value |
 | --- | --- | --- |
-| `SESSION_SECRET` | Yes | A long random string. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
+| `APP_ORIGIN` | Yes | Public HTTPS origin, for example `https://team-budget.onrender.com`. Used for CSRF origin validation. |
+| `FIREBASE_ADMIN_PROJECT_ID` | For server auth | Firebase project ID. |
+| `FIREBASE_ADMIN_CLIENT_EMAIL` | For server auth | Firebase Admin service-account email. |
+| `FIREBASE_ADMIN_PRIVATE_KEY` | For server auth | Firebase Admin private key. Keep server-side only. |
 | `PLAID_CLIENT_ID` | For bank sync | From the Plaid dashboard. |
 | `PLAID_SECRET` | For bank sync | The **Sandbox** secret for the class demo. |
 | `PLAID_ENV` | No | `sandbox` (default). |
 | `PLAID_WEBHOOK_URL` | For real-time sync | `https://<your-site>/api/plaid/webhook` |
-| Firebase settings | Later | Added with the Firebase work. |
+| Firebase client settings | Build-time secrets/variables | The six `VITE_FIREBASE_*` values used to build the browser bundle. |
 
 `PORT`, `NODE_ENV`, and `APP_VERSION` are set by the Docker image.
 
@@ -67,6 +70,20 @@ These steps need accounts and repository admin access, so a person must do them.
 | `DEPLOY_HOOK_URL` | Secret | Deploy: starts a deploy on the host. Without it, the image is published and the deploy step is skipped. |
 | `PRODUCTION_URL` | Variable | Deploy: checks that the new version is live. |
 | `PLAID_CLIENT_ID`, `PLAID_SECRET` | Secrets (optional) | CI: run the Plaid sandbox end-to-end tests. |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID` | Secrets or variables | Docker browser builds. Use real project values for production. |
+
+### Build-time GitHub variables/secrets
+
+The Docker build requires these public Firebase browser values:
+
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID`
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+
+Pass them as Docker build arguments in both CI and Deploy Docker builds.
 
 ## Check a live deployment
 
@@ -85,5 +102,5 @@ deploy. Or revert the commit on `main`, and the pipeline deploys the revert.
 
 ```bash
 docker build --build-arg APP_VERSION=local -t teambudget .
-docker run --rm -p 3000:3000 -e SESSION_SECRET=dev teambudget
+docker run --rm -p 3000:3000 teambudget
 ```

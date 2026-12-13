@@ -11,6 +11,9 @@ const routes: RouteConfig = [
 	route("api/plaid/webhook", "routes/api.plaid.webhook.ts"),
 	route("healthz", "routes/healthz.ts"),
 	route("shared", "routes/shared.tsx"),
+	route("api/auth/csrf", "routes/api.auth.csrf.ts"),
+	route("api/auth/session", "routes/api.auth.session.ts"),
+	route("api/auth/logout", "routes/api.auth.logout.ts"),
 ];
 
 if (import.meta.env.DEV) {

@@ -1,4 +1,5 @@
 import { getAuth, type Auth } from "firebase-admin/auth";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import {
   applicationDefault,
   cert,
@@ -8,6 +9,7 @@ import {
 } from "firebase-admin/app";
 
 let cachedAuth: Auth | null = null;
+let cachedFirestore: Firestore | null = null;
 
 function readServiceAccountFromEnv(): ServiceAccount | null {
   const json = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
@@ -64,7 +66,32 @@ export function getFirebaseAdminAuth(): Auth {
   return cachedAuth;
 }
 
+export const FIREBASE_SESSION_COOKIE_NAME = "__session";
+export const FIREBASE_SESSION_MAX_AGE_SECONDS = 12 * 60 * 60;
+
 export async function verifyFirebaseIdToken(idToken: string): Promise<string> {
   const decoded = await getFirebaseAdminAuth().verifyIdToken(idToken);
   return decoded.uid;
+}
+
+export async function createFirebaseSessionCookie(idToken: string): Promise<string> {
+  return getFirebaseAdminAuth().createSessionCookie(idToken, {
+    expiresIn: FIREBASE_SESSION_MAX_AGE_SECONDS * 1000,
+  });
+}
+
+export async function verifyFirebaseSessionCookie(sessionCookie: string): Promise<string> {
+  const decoded = await getFirebaseAdminAuth().verifySessionCookie(sessionCookie, true);
+  return decoded.uid;
+}
+
+export async function revokeFirebaseUserSessions(uid: string): Promise<void> {
+  await getFirebaseAdminAuth().revokeRefreshTokens(uid);
+}
+
+export function getFirebaseAdminFirestore(): Firestore {
+  if (cachedFirestore) return cachedFirestore;
+  getFirebaseAdminAuth();
+  cachedFirestore = getFirestore();
+  return cachedFirestore;
 }

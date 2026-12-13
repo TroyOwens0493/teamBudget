@@ -7,7 +7,6 @@ import {
   serverTimestamp,
   updateDoc,
   writeBatch,
-  type QueryDocumentSnapshot,
 } from "firebase/firestore";
 
 import { toDatabaseServiceError, throwInvalidInput, type DatabaseServiceError } from "~/lib/firestore-errors";
@@ -55,14 +54,6 @@ function assertGroupName(name: string): void {
   if (name.trim().length > 80) {
     throwInvalidInput("Group name must be 80 characters or less.");
   }
-}
-
-function mapGroupSnapshot(snapshot: QueryDocumentSnapshot): BudgetGroup {
-  const parsed = parseBudgetGroupDoc(snapshot.data());
-  return {
-    groupId: snapshot.id,
-    ...parsed,
-  };
 }
 
 export async function createBudgetGroup(input: CreateBudgetGroupInput): Promise<BudgetGroup> {
@@ -216,6 +207,28 @@ export async function updateBudgetGroupName(groupId: string, name: string): Prom
   }
 }
 
-export function isPermissionDenied(error: unknown): error is DatabaseServiceError {
-  return error instanceof Error && "code" in error && (error as { code?: string }).code === "permission-denied";
+export async function deleteBudgetGroup(groupId: string): Promise<void> {
+  assertClient();
+  assertGroupId(groupId);
+
+  try {
+    const { db } = getFirebaseClientServices();
+    const batch = writeBatch(db);
+    const groupRef = budgetGroupDocRef(db, groupId);
+
+    const memberSnapshot = await getDocs(query(collection(groupRef, "members")));
+    for (const member of memberSnapshot.docs) {
+      batch.delete(member.ref);
+    }
+
+    const budgetSnapshot = await getDocs(query(collection(groupRef, "budgets")));
+    for (const budget of budgetSnapshot.docs) {
+      batch.delete(budget.ref);
+    }
+
+    batch.delete(groupRef);
+    await batch.commit();
+  } catch (error: unknown) {
+    throw toDatabaseServiceError(error, "Could not delete budget group.");
+  }
 }

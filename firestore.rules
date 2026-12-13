@@ -366,6 +366,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /bankItems/{itemId} {
+      allow read, write: if false;
+
+      match /accounts/{accountId} {
+        allow read, write: if false;
+      }
+
+      match /transactions/{transactionId} {
+        allow read, write: if false;
+      }
+    }
+
+    match /bankItemSecrets/{itemId} {
+      allow read, write: if false;
+    }
+
+    match /bankDeletedItems/{itemId} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

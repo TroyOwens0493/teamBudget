@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { AuthError, requireUserId } from "./current-user";
-import { verifyFirebaseIdToken } from "./firebase-admin";
+import { verifyFirebaseIdToken, verifyFirebaseSessionCookie } from "./firebase-admin";
 
 vi.mock("./firebase-admin", () => ({
+  FIREBASE_SESSION_COOKIE_NAME: "__session",
   verifyFirebaseIdToken: vi.fn(),
+  verifyFirebaseSessionCookie: vi.fn(),
 }));
 
 describe("requireUserId", () => {
@@ -15,50 +17,39 @@ describe("requireUserId", () => {
     });
   });
 
-  it("verifies a Firebase token from the auth cookie", async () => {
-    vi.mocked(verifyFirebaseIdToken).mockResolvedValueOnce("user_123");
-
+  it("rejects the obsolete JavaScript ID-token cookie", async () => {
     const request = new Request("http://localhost/bank", {
-      headers: {
-        Cookie: "team_budget_id_token=test-token",
-      },
+      headers: { Cookie: "team_budget_id_token=test-token" },
+    });
+    await expect(requireUserId(request)).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("verifies a Firebase session cookie with revocation checks", async () => {
+    vi.mocked(verifyFirebaseSessionCookie).mockResolvedValueOnce("user_123");
+    const request = new Request("http://localhost/bank", {
+      headers: { Cookie: "__session=session-token" },
     });
 
     await expect(requireUserId(request)).resolves.toBe("user_123");
-    expect(verifyFirebaseIdToken).toHaveBeenCalledWith("test-token");
+    expect(verifyFirebaseSessionCookie).toHaveBeenCalledWith("session-token");
   });
 
-  it("prefers bearer tokens when present", async () => {
+  it("supports bearer ID-token fallback for isolated API clients", async () => {
     vi.mocked(verifyFirebaseIdToken).mockResolvedValueOnce("user_bearer");
-
     const request = new Request("http://localhost/bank", {
-      headers: {
-        Authorization: "Bearer token-from-header",
-        Cookie: "team_budget_id_token=ignored-cookie",
-      },
+      headers: { Authorization: "Bearer token-from-header" },
     });
 
     await expect(requireUserId(request)).resolves.toBe("user_bearer");
     expect(verifyFirebaseIdToken).toHaveBeenCalledWith("token-from-header");
   });
 
-  it("returns AuthError when verification fails", async () => {
-    vi.mocked(verifyFirebaseIdToken).mockRejectedValueOnce(new Error("invalid"));
-
+  it("returns AuthError when session verification fails or is revoked", async () => {
+    vi.mocked(verifyFirebaseSessionCookie).mockRejectedValueOnce(new Error("invalid or revoked"));
     const request = new Request("http://localhost/bank", {
-      headers: {
-        Cookie: "team_budget_id_token=bad-token",
-      },
+      headers: { Cookie: "__session=bad-token" },
     });
 
-    let caught: unknown;
-    try {
-      await requireUserId(request);
-    } catch (error) {
-      caught = error;
-    }
-
-    expect(caught).toBeInstanceOf(AuthError);
-    expect((caught as AuthError).status).toBe(401);
+    await expect(requireUserId(request)).rejects.toBeInstanceOf(AuthError);
   });
 });

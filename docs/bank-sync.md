@@ -71,7 +71,7 @@ sequenceDiagram
 | `app/routes/bank.tsx` | The `/bank` page and its actions. |
 | `app/routes/api.plaid.link-token.ts` | Creates Plaid Link tokens. |
 | `app/routes/api.plaid.webhook.ts` | Receives Plaid webhooks. |
-| `app/.server/current-user.ts` | A temporary user ID until Firebase Auth is ready. |
+| `app/.server/current-user.ts` | Verifies Firebase Admin session cookies and server-authenticated UIDs. |
 
 Code in a `.server` folder never goes to the browser. React Router stops the
 build if browser code imports it.
@@ -87,27 +87,11 @@ To compare spending with the budget, group transactions by month (`date` is
 `YYYY-MM-DD`) and match Plaid categories to the user's budget categories. That
 mapping needs the budget category model (Teammate 2).
 
-## Work that waits for Firebase
+## Firebase and persistence status
 
-These parts use temporary code until the Firebase work is merged:
+The Bank Sync implementation now uses Firebase Admin authentication and persistent Firestore storage:
 
-1. **User ID.** `requireUserId()` in `app/.server/current-user.ts` gives each
-   browser an anonymous ID in a signed cookie. Replace its body with the signed-in
-   Firebase user's UID. Callers do not change.
-2. **Storage.** `InMemoryBankSyncStore` loses data on restart. Add a
-   `FirestoreBankSyncStore` that implements `BankSyncStore` and return it from
-   `getBankSync()` in `app/features/bank-sync/.server/index.ts`. Suggested layout:
-   - `bankItems/{itemId}`: `userId`, `institutionName`, `status`,
-     `statusMessage`, `cursor`, `lastSyncedAt`, `createdAt`. **Put the access
-     token in a separate collection, for example `bankItemSecrets/{itemId}`,
-     that security rules close to every client.** Only the server (Admin SDK)
-     reads it.
-   - `bankItems/{itemId}/accounts/{accountId}`
-   - `bankItems/{itemId}/transactions/{transactionId}`
-   - `applySync()` must write the batch and the cursor in one Firestore batch
-     write, so a failure cannot save the cursor without the data.
-3. **Shared budgets.** When budgets are shared, decide whether a partner can
-   see the owner's bank transactions. Right now only the user who connected the
-   bank can see them.
-4. **Real-time updates.** With Firestore, the page can listen to the
-   transactions collection instead of reloading every 15 seconds.
+1. **User ID.** `requireUserId()` verifies Firebase Admin session cookies or a restricted test-only bearer fallback.
+2. **Storage.** `FirestoreBankSyncStore` persists bank items, accounts, transactions, cursors, status, and tombstones. Access tokens live only in `bankItemSecrets/{itemId}`.
+3. **Shared budgets.** Bank transactions remain private to the user who connected the bank.
+4. **Real-time updates.** The page currently revalidates on an interval; Firestore listeners are optional.

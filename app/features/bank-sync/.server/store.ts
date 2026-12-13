@@ -25,6 +25,7 @@ export type BankItemUpdate = Partial<
 
 /** One complete /transactions/sync update, applied all at once. */
 export interface SyncBatch {
+  previousCursor: string | null;
   accounts: BankAccount[];
   added: BankTransaction[];
   modified: BankTransaction[];
@@ -62,11 +63,15 @@ export interface BankSyncStore {
 }
 
 export class InMemoryBankSyncStore implements BankSyncStore {
+  private readonly deletedItemIds = new Set<string>();
   private readonly items = new Map<string, StoredBankItem>();
   private readonly accounts = new Map<string, Map<string, BankAccount>>();
   private readonly transactions = new Map<string, Map<string, BankTransaction>>();
 
   async saveItem(item: StoredBankItem): Promise<void> {
+    if (this.deletedItemIds.has(item.itemId)) {
+      throw new Error(`Bank item ${item.itemId} was deleted and cannot be recreated.`);
+    }
     this.items.set(item.itemId, { ...item });
   }
 
@@ -91,6 +96,7 @@ export class InMemoryBankSyncStore implements BankSyncStore {
   }
 
   async deleteItem(itemId: string): Promise<void> {
+    this.deletedItemIds.add(itemId);
     this.items.delete(itemId);
     this.accounts.delete(itemId);
     this.transactions.delete(itemId);
@@ -110,6 +116,9 @@ export class InMemoryBankSyncStore implements BankSyncStore {
     const item = this.items.get(itemId);
     if (!item) {
       throw new Error(`Bank item ${itemId} does not exist.`);
+    }
+    if (item.cursor !== batch.previousCursor) {
+      throw new Error(`Bank item ${itemId} changed concurrently.`);
     }
 
     const accounts = this.accounts.get(itemId) ?? new Map<string, BankAccount>();

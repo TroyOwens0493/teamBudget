@@ -9,6 +9,7 @@ import {
 } from "firebase/auth";
 
 import { getFirebaseClientServices } from "~/lib/firebase.client";
+import { csrfHeaders, clearCsrfToken } from "~/lib/csrf.client";
 
 export type RegisterInput = {
   displayName: string;
@@ -69,4 +70,34 @@ export async function reloadUser(): Promise<void> {
   } else {
     throw new Error("No user is currently signed in.");
   }
+}
+
+// Server-session helpers are defined below.
+export async function createServerSession(idToken: string): Promise<void> {
+  const response = await fetch("/api/auth/session", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: await csrfHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ idToken }),
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(body?.error ?? "Could not establish the server session.");
+  }
+}
+
+export async function logoutServerSession(): Promise<void> {
+  const response = await fetch("/api/auth/logout", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: await csrfHeaders(),
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(body?.error ?? "Could not clear the server session.");
+  }
+
+  clearCsrfToken();
 }

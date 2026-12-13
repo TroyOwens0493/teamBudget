@@ -1,6 +1,7 @@
 import { data, redirect, useFetcher } from "react-router";
 
 import { AuthError, requireUserId } from "~/.server/current-user";
+import { CsrfError, requireCsrf } from "~/.server/csrf";
 import { ProtectedRouteGate } from "~/components/auth/RouteGuards";
 import { AuthenticatedHeader } from "~/components/navigation/AuthenticatedHeader";
 import { BankConnectionCard } from "~/features/bank-sync/components/BankConnectionCard";
@@ -9,6 +10,7 @@ import { TransactionList } from "~/features/bank-sync/components/TransactionList
 import { BankItemNotFoundError, getBankSync } from "~/features/bank-sync/.server";
 import { describeErrorForLog } from "~/features/bank-sync/.server/errors";
 import { useAutoRevalidate } from "~/features/bank-sync/use-auto-revalidate";
+import { getCsrfToken } from "~/lib/csrf.client";
 import type { Route } from "./+types/bank";
 
 /** Without webhooks, sync each bank at most this often while someone views the page. */
@@ -100,6 +102,18 @@ function field(form: FormData, name: string): string {
 }
 
 export async function action({ request }: Route.ActionArgs) {
+  const form = await request.formData();
+  const submittedCsrf = field(form, "__csrf");
+
+  try {
+    requireCsrf(request, submittedCsrf);
+  } catch (error) {
+    if (error instanceof CsrfError) {
+      return data<ActionResult>({ ok: false, error: error.message }, { status: error.status });
+    }
+    throw error;
+  }
+
   let userId: string;
   try {
     userId = await requireUserId(request);
@@ -122,7 +136,6 @@ export async function action({ request }: Route.ActionArgs) {
     );
   }
 
-  const form = await request.formData();
   const intent = field(form, "intent");
   const itemId = field(form, "itemId");
 
@@ -181,8 +194,10 @@ export default function BankPage({ loaderData }: Route.ComponentProps) {
 
   useAutoRevalidate(REVALIDATE_INTERVAL_MS, configured && connections.length > 0);
 
-  const submit = (values: Record<string, string>) =>
-    fetcher.submit(values, { method: "post" });
+  const submit = async (values: Record<string, string>) => {
+    const csrfToken = await getCsrfToken();
+    fetcher.submit({ ...values, __csrf: csrfToken }, { method: "post" });
+  };
 
   return (
     <ProtectedRouteGate>

@@ -3,6 +3,8 @@ import { PlaidClient } from "plaid";
 import { BankSync } from "./bank-sync";
 import { plaidBaseUrl, readPlaidConfig, type PlaidConfig } from "./config";
 import { InMemoryBankSyncStore, type BankSyncStore } from "./store";
+import { FirestoreBankSyncStore } from "./firestore-store";
+import { getFirebaseAdminFirestore } from "~/.server/firebase-admin";
 
 export { BankItemNotFoundError, type SyncResult } from "./bank-sync";
 
@@ -27,14 +29,12 @@ const globalForBankSync = globalThis as typeof globalThis & {
 
 /**
  * Returns the bank sync service, or null when Plaid keys are not set.
- *
- * TODO(Firebase): replace InMemoryBankSyncStore with a Firestore store once
- * the Firestore setup is merged. In-memory data is lost when the server restarts.
  */
 export function getBankSync(): BankSync | null {
   if (!globalForBankSync.__teamBudgetBankSync) {
     const config = readPlaidConfig();
-    const store = new InMemoryBankSyncStore();
+    const isTestEnv = process.env.NODE_ENV === "test";
+    const store = isTestEnv ? new InMemoryBankSyncStore() : new FirestoreBankSyncStore(getFirebaseAdminFirestore());
     globalForBankSync.__teamBudgetBankSync = {
       store,
       bankSync: config

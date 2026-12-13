@@ -35,7 +35,7 @@ export default defineConfig({
     env: {
       PORT: String(port),
       NODE_ENV: "production",
-      SESSION_SECRET: process.env.SESSION_SECRET ?? "e2e-only-session-secret",
+      E2E_BEARER_AUTH: "true",
       // Bank sync tests need Plaid sandbox keys. Without them, the tests
       // check that the app explains that bank sync is not set up.
       PLAID_CLIENT_ID: process.env.PLAID_CLIENT_ID ?? "",

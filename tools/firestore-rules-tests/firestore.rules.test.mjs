@@ -935,6 +935,21 @@ const tests = [
       await assertSucceeds(getDoc(doc(outsiderDb, "budgetGroups", "shared001", "budgets", monthId)));
     },
   },
+  {
+    name: "Direct client access to bank items is denied",
+    fn: () => assertFails(getDoc(doc(ownerDb, "bankItems", "item_1"))),
+  },
+  {
+    name: "Direct client access to bank secrets is denied",
+    fn: () => assertFails(getDoc(doc(ownerDb, "bankItemSecrets", "item_1"))),
+  },
+  {
+    name: "Direct client access to bank accounts and transactions is denied",
+    fn: async () => {
+      await assertFails(getDoc(doc(ownerDb, "bankItems", "item_1", "accounts", "account_1")));
+      await assertFails(getDoc(doc(ownerDb, "bankItems", "item_1", "transactions", "transaction_1")));
+    },
+  },
 ];
 
 let passed = 0;

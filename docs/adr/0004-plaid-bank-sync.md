@@ -30,14 +30,13 @@ handling of bank logins that expire.
 - Each sync pages through all updates and saves them, with the new cursor, in
   one step. If Plaid reports `TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION`, the
   sync restarts from the first cursor, as Plaid's docs say to.
-- Storage goes through the `BankSyncStore` interface. An in-memory store is used
-  until the Firestore setup is ready.
+- Storage uses the `BankSyncStore` interface. Production uses `FirestoreBankSyncStore`; tests retain `InMemoryBankSyncStore` for isolation.
 - Use the Plaid Node SDK v51 (the new SDK, not `plaid/legacy`).
 
 ## Consequences
 
-- Bank data is lost when the server restarts until a Firestore store exists.
 - Plaid only offers webhooks to a public https URL, so real-time updates need
   the deployed site (or a tunnel such as ngrok for local testing).
 - Amounts are stored as integer cents, with Plaid's sign (positive = money
   spent), so budget totals add up exactly.
+- Bank data persists across server restarts through server-only Firestore storage and access-token secrets.

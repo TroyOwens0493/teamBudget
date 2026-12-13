@@ -13,7 +13,17 @@ test.describe("bank page without Plaid keys", () => {
   });
 
   test("the Link token API rejects unauthenticated requests", async ({ request }) => {
-    const response = await request.post("/api/plaid/link-token", { data: {} });
+    const csrfResponse = await request.get("/api/auth/csrf");
+    expect(csrfResponse.ok()).toBe(true);
+    const { csrfToken } = (await csrfResponse.json()) as { csrfToken: string };
+
+    const response = await request.post("/api/plaid/link-token", {
+      data: {},
+      headers: {
+        "x-team-budget-csrf": csrfToken,
+        Origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
+      },
+    });
     expect(response.status()).toBe(401);
   });
 });
@@ -25,16 +35,9 @@ test.describe("bank page with Plaid sandbox keys", () => {
   );
 
   test.beforeEach(async ({ context }) => {
-    await context.addCookies([
-      {
-        name: "team_budget_id_token",
-        value: e2eFirebaseIdToken ?? "",
-        domain: "localhost",
-        path: "/",
-        sameSite: "Lax",
-        secure: false,
-      },
-    ]);
+    await context.setExtraHTTPHeaders({
+      Authorization: `Bearer ${e2eFirebaseIdToken ?? ""}`,
+    });
   });
 
   test("shows the connect button and sandbox hint", async ({ page }) => {
@@ -45,10 +48,15 @@ test.describe("bank page with Plaid sandbox keys", () => {
   });
 
   test("the Link token API returns a sandbox token", async ({ request }) => {
+    const csrfResponse = await request.get("/api/auth/csrf");
+    const { csrfToken } = (await csrfResponse.json()) as { csrfToken: string };
+
     const response = await request.post("/api/plaid/link-token", {
       data: {},
       headers: {
         Authorization: `Bearer ${e2eFirebaseIdToken ?? ""}`,
+        "x-team-budget-csrf": csrfToken,
+        Origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
       },
     });
     expect(response.ok()).toBe(true);

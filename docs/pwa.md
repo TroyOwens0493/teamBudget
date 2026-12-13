@@ -21,7 +21,7 @@ The service worker only runs in production builds. To try it locally:
 
 ```bash
 npm run build
-SESSION_SECRET=dev npm start
+npm start
 ```
 
 Open <http://localhost:3000>. In Chrome DevTools, open **Application →

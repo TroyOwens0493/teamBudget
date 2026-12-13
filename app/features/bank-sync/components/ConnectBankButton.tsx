@@ -3,6 +3,7 @@ import {
   usePlaidLink,
   type PlaidLinkOnSuccessMetadata,
 } from "react-plaid-link";
+import { csrfHeaders } from "~/lib/csrf.client";
 
 export interface ConnectBankButtonProps {
   /** Opens Plaid Link in update mode for this connection, to sign in again. */
@@ -18,7 +19,8 @@ type LinkTokenResponse = { linkToken: string } | { error: string };
 async function fetchLinkToken(itemId: string | undefined): Promise<string> {
   const response = await fetch("/api/plaid/link-token", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    headers: await csrfHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(itemId ? { itemId } : {}),
   });
   const body = (await response.json()) as LinkTokenResponse;

@@ -69,6 +69,9 @@ See [.env.example](.env.example) for placeholders.
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
 
+### Build-time Firebase client variables (required for Docker/browser builds)
+- `VITE_FIREBASE_API_KEY`
+
 ### Firebase Admin (required for server-side bank endpoint auth)
 Use one of these:
 - `FIREBASE_ADMIN_PROJECT_ID`, `FIREBASE_ADMIN_CLIENT_EMAIL`, `FIREBASE_ADMIN_PRIVATE_KEY`
@@ -80,6 +83,7 @@ Use one of these:
 - `PLAID_ENV` (`sandbox` or `production`)
 - `PLAID_COUNTRY_CODES` (optional, defaults to `US`)
 - `PLAID_WEBHOOK_URL` (optional but recommended for deployed environments)
+- `APP_ORIGIN` (public HTTPS origin used for CSRF validation)
 
 ## Firebase and security notes
 
@@ -147,9 +151,12 @@ See [docs/deployment.md](docs/deployment.md).
 
 ## Current limitations
 
-- Bank sync storage is currently in-memory in this branch and does not survive process restarts.
-- Shared budgeting collaboration and invitations are not implemented end-to-end yet.
-- Production readiness depends on secure Firebase Admin credential provisioning and Plaid webhook URL configuration.
+- Bank Sync is restricted to Plaid Sandbox and is not intended for real financial accounts.
+- Owner transfer and group deletion are not implemented; owners cannot leave a group without another owner.
+- Plaid webhooks are optional and require a public HTTPS URL.
+- Bearer ID-token fallback is limited to development/E2E use and is not enabled for production.
+- The current dependency audit reports seven moderate Firebase Admin transitive `uuid` vulnerabilities; upgrading Firebase Admin is a potential breaking major change.
+- Four credential-dependent Playwright Plaid Sandbox tests are skipped unless Plaid and E2E Firebase credentials are configured.
 
 ## Shared budgeting implementation status
 

@@ -1,6 +1,7 @@
 import { data } from "react-router";
 
 import { AuthError, requireUserId } from "~/.server/current-user";
+import { CsrfError, requireCsrf } from "~/.server/csrf";
 import { BankItemNotFoundError, getBankSync } from "~/features/bank-sync/.server";
 import { describeErrorForLog } from "~/features/bank-sync/.server/errors";
 import type { Route } from "./+types/api.plaid.link-token";
@@ -13,6 +14,15 @@ import type { Route } from "./+types/api.plaid.link-token";
 export async function action({ request }: Route.ActionArgs) {
   if (request.method !== "POST") {
     return data({ error: "Method not allowed." }, { status: 405 });
+  }
+
+  try {
+    requireCsrf(request);
+  } catch (error) {
+    if (error instanceof CsrfError) {
+      return data({ error: error.message }, { status: error.status });
+    }
+    throw error;
   }
 
   let userId: string;

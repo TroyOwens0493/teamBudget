@@ -34,5 +34,5 @@ https URL. The repository already has a Dockerfile.
 - Render's free plan stops the server after 15 minutes without traffic. The
   first request after that takes about a minute. That is acceptable for a class
   demo. Open the site a few minutes before the presentation.
-- The in-memory bank store loses data when Render restarts the server. This
-  goes away when bank data moves to Firestore.
+- Bank data is persisted in Firestore through a server-only store, so Render
+  restarts do not lose bank connections or transactions.

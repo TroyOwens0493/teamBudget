@@ -68,3 +68,13 @@ Returns `{ "ok": true }`, or `{ "ok": false, "error": "…" }` with status 400,
 
 Returns `{ "status": "ok", "version": "<commit SHA or dev>" }`. The host's health
 check and the deploy workflow use it.
+
+## Sessions
+
+All browser state-changing Bank Sync endpoints require a valid HttpOnly Firebase `__session` cookie and matching CSRF protection. Signed Plaid webhooks do not require browser sessions or CSRF.
+
+Session endpoints:
+
+- `GET /api/auth/csrf` returns a CSRF token and sets the `team_budget_csrf` cookie.
+- `POST /api/auth/session` exchanges a verified Firebase ID token for an HttpOnly session cookie.
+- `POST /api/auth/logout` verifies/revokes the current Firebase session and clears `__session`.

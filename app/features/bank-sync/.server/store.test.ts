@@ -39,7 +39,7 @@ describe("InMemoryBankSyncStore", () => {
     await store.saveItem(item("item_a", "user_1"));
     await store.saveItem(item("item_b", "user_1"));
     await store.saveItem(item("item_c", "user_2"));
-    const batch = { accounts: [], modified: [], removedIds: [], nextCursor: "c", syncedAt: "now" };
+    const batch = { previousCursor: null, accounts: [], added: [], modified: [], removedIds: [], nextCursor: "c", syncedAt: "now" };
     await store.applySync("item_a", { ...batch, added: [transaction("old", "item_a", "2026-10-01")] });
     await store.applySync("item_b", { ...batch, added: [transaction("new", "item_b", "2026-11-30")] });
     await store.applySync("item_c", { ...batch, added: [transaction("other", "item_c", "2026-12-01")] });
@@ -64,6 +64,7 @@ describe("InMemoryBankSyncStore", () => {
     await expect(store.updateItem("missing", { status: "error" })).rejects.toThrow();
     await expect(
       store.applySync("missing", {
+        previousCursor: null,
         accounts: [],
         added: [],
         modified: [],
@@ -72,5 +73,64 @@ describe("InMemoryBankSyncStore", () => {
         syncedAt: "now",
       }),
     ).rejects.toThrow();
+  });
+
+  it("rejects stale sync batches and disconnected item recreation", async () => {
+    const store = new InMemoryBankSyncStore();
+    await store.saveItem(item("item_a", "user_1"));
+
+    await store.applySync("item_a", {
+      previousCursor: null,
+      accounts: [],
+      added: [],
+      modified: [],
+      removedIds: [],
+      nextCursor: "cursor_1",
+      syncedAt: "now",
+    });
+
+    await expect(
+      store.applySync("item_a", {
+        previousCursor: null,
+        accounts: [],
+        added: [],
+        modified: [],
+        removedIds: [],
+        nextCursor: "cursor_2",
+        syncedAt: "later",
+      }),
+    ).rejects.toThrow(/changed concurrently/);
+
+    await store.deleteItem("item_a");
+    await expect(store.saveItem(item("item_a", "user_1"))).rejects.toThrow(/deleted/);
+  });
+
+  it("deduplicates repeated transactions by Plaid transaction ID", async () => {
+    const store = new InMemoryBankSyncStore();
+    await store.saveItem(item("item_a", "user_1"));
+    const tx = transaction("tx_1", "item_a", "2026-12-01");
+
+    await store.applySync("item_a", {
+      previousCursor: null,
+      accounts: [],
+      added: [tx],
+      modified: [],
+      removedIds: [],
+      nextCursor: "cursor_1",
+      syncedAt: "now",
+    });
+    await store.applySync("item_a", {
+      previousCursor: "cursor_1",
+      accounts: [],
+      added: [],
+      modified: [{ ...tx, amountCents: 250 }],
+      removedIds: [],
+      nextCursor: "cursor_2",
+      syncedAt: "later",
+    });
+
+    await expect(store.listTransactions("user_1", 10)).resolves.toEqual([
+      expect.objectContaining({ id: "tx_1", amountCents: 250 }),
+    ]);
   });
 });

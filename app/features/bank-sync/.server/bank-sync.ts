@@ -477,6 +477,7 @@ export class BankSync {
 
     // Save the whole update at once, only after every page has arrived.
     await this.store.applySync(item.itemId, {
+      previousCursor: item.cursor,
       accounts: accounts.map((account) => toBankAccount(account, item.itemId)),
       added: added.map((transaction) => toBankTransaction(transaction, item.itemId)),
       modified: modified.map((transaction) =>

@@ -1,6 +1,8 @@
-import { verifyFirebaseIdToken } from "~/.server/firebase-admin";
-
-const TOKEN_COOKIE_NAME = "team_budget_id_token";
+import {
+  FIREBASE_SESSION_COOKIE_NAME,
+  verifyFirebaseIdToken,
+  verifyFirebaseSessionCookie,
+} from "~/.server/firebase-admin";
 
 export class AuthError extends Error {
   status: number;
@@ -44,24 +46,27 @@ function bearerToken(request: Request): string | null {
   return match?.[1] ?? null;
 }
 
-function requestIdToken(request: Request): string | null {
-  const fromBearer = bearerToken(request);
-  if (fromBearer) {
-    return fromBearer;
-  }
-
+function requestSessionCookie(request: Request): string | null {
   const cookies = parseCookies(request.headers.get("Cookie"));
-  return cookies[TOKEN_COOKIE_NAME] ?? cookies.__session ?? null;
+  return cookies[FIREBASE_SESSION_COOKIE_NAME] ?? null;
 }
 
 export async function requireUserId(request: Request): Promise<string> {
-  const idToken = requestIdToken(request);
-  if (!idToken) {
-    throw new AuthError(401, "Sign in to continue.");
-  }
+  const sessionCookie = requestSessionCookie(request);
 
   try {
-    return await verifyFirebaseIdToken(idToken);
+    if (sessionCookie) {
+      return await verifyFirebaseSessionCookie(sessionCookie);
+    }
+
+    const bearer = bearerToken(request);
+    const allowBearerFallback =
+      process.env.NODE_ENV !== "production" || process.env.E2E_BEARER_AUTH === "true";
+    if (bearer && allowBearerFallback) {
+      return await verifyFirebaseIdToken(bearer);
+    }
+
+    throw new AuthError(401, "Sign in to continue.");
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (
