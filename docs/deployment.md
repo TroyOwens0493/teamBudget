@@ -104,3 +104,30 @@ deploy. Or revert the commit on `main`, and the pipeline deploys the revert.
 docker build --build-arg APP_VERSION=local -t teambudget .
 docker run --rm -p 3000:3000 teambudget
 ```
+
+## React Router action origins on Render
+
+Render terminates HTTPS before forwarding traffic to the container. The React
+Router server action check compares the browser `Origin` with the origin used to
+construct the server-side request. In a Render deployment this may appear as an
+HTTPS browser origin versus an HTTP internal request URL.
+
+The framework allowlist is configured in `react-router.config.ts` using exact host
+names, for example:
+
+```ts
+export default {
+  ssr: true,
+  allowedActionOrigins: ["teambudget-latest.onrender.com"],
+} satisfies Config;
+```
+
+Keep this list limited to the deployed public host. Do not add wildcard origins,
+and do not remove React Router's action-origin check or the application CSRF
+session checks.
+
+`APP_ORIGIN` remains the full public HTTPS origin used by application CSRF
+validation. It is separate from `allowedActionOrigins`, which is a React Router
+framework host allowlist. When the production hostname changes, update both the
+`APP_ORIGIN` environment variable and the exact `allowedActionOrigins` host,
+where applicable.
