@@ -56,6 +56,8 @@ interface MonthDraftSnapshot {
   revision: number;
 }
 
+const ALLOCATION_PALETTE = ["#397e66", "#dfaa55", "#7893a8", "#c87961", "#8275a8", "#7d9c64"];
+
 function currentMonth(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -231,14 +233,13 @@ export default function SharedBudgetsRoute() {
 
   const allocationGradient = useMemo(() => {
     if (!budgetCategories?.length) return "conic-gradient(#e8ebe6 0% 100%)";
-    const palette = ["#397e66", "#dfaa55", "#7893a8", "#c87961", "#8275a8", "#7d9c64"];
     const total = budgetCategories.reduce((sum, category) => sum + category.amountCents, 0);
     if (!total) return "conic-gradient(#e8ebe6 0% 100%)";
 
     let start = 0;
     return `conic-gradient(${budgetCategories.map((category, index) => {
       const end = start + (category.amountCents / total) * 100;
-      const segment = `${palette[index % palette.length]} ${start}% ${end}%`;
+      const segment = `${ALLOCATION_PALETTE[index % ALLOCATION_PALETTE.length]} ${start}% ${end}%`;
       start = end;
       return segment;
     }).join(", ")})`;
@@ -733,8 +734,17 @@ export default function SharedBudgetsRoute() {
                     <div className="allocation-ring-wrap">
                       <div className="allocation-ring" style={{ background: allocationGradient } as CSSProperties} />
                       <div className="allocation-list">
-                        {(budgetCategories ?? []).map((category) => (
-                          <div className="allocation-row" key={category.id}><span>{category.name}</span></div>
+                        {(budgetCategories ?? []).map((category, index) => (
+                          <div className="allocation-row" key={category.id}>
+                            <span className="allocation-label">
+                              <span
+                                className="allocation-dot"
+                                style={{ background: ALLOCATION_PALETTE[index % ALLOCATION_PALETTE.length] } as CSSProperties}
+                                aria-hidden="true"
+                              />
+                              {category.name}
+                            </span>
+                          </div>
                         ))}
                         {!budgetCategories?.length ? <p className="summary-caption">Add categories to view allocation.</p> : null}
                       </div>
